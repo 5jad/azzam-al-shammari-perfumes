@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-OUT = Path(__file__).parent.parent / "frontend/public/renders"
+OUT = Path(__file__).parent.parent / "public/renders"
 OUT.mkdir(parents=True, exist_ok=True)
 for png in Path(sys.argv[1]).glob("*.png"):
     if png.stem.partition("-")[0] in ("hero", "herowide", "product", "gift"):

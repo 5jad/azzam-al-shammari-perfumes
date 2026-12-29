@@ -1,0 +1,27 @@
+# الاسم لازم يطابق اسم الـ Worker بـ Cloudflare، وتغييره ينشر موقع ثاني برابط ثاني
+name = "azam-watches"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+# المتغيرات (META_PIXEL_ID وغيرها) تنكتب بلوحة Cloudflare، والنشر ما يمسحها
+keep_vars = true
+
+[build]
+command = "npm run build"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/media/*"]
+
+# بدون database_id: أول نشر ينشئ القاعدة ويربطها تلقائياً
+[[d1_databases]]
+binding = "DB"
+database_name = "azam-watches"
+
+# يعيد إرسال أحداث ميتا اللي فشلت
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

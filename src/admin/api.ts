@@ -1,0 +1,111 @@
+export type AdminProduct = {
+  id: number
+  slug: string
+  name: string
+  tagline: string
+  features: string
+  price: number
+  image_id: string | null
+  look: string
+  stock: number
+  is_active: number
+  position: number
+  has_orders: number
+}
+
+export type AdminOrder = {
+  id: number
+  status: Status
+  product_name: string
+  unit_price: number
+  quantity: number
+  total: number
+  gift_wrap: number
+  gift_text: string
+  name: string
+  phone: string
+  province: string
+  address: string
+  purchase_capi: string
+  confirmed_capi: string
+  created_at: number
+}
+
+export const STATUSES = {
+  new: 'جديد',
+  confirmed: 'مؤكد',
+  shipped: 'بالتوصيل',
+  delivered: 'واصل',
+  cancelled: 'ملغي',
+} as const
+export type Status = keyof typeof STATUSES
+
+const FIELDS: Record<string, string> = {
+  name: 'الاسم قصير أو طويل زيادة.',
+  tagline: 'الوصف القصير أطول من 120 حرف.',
+  features: 'التفاصيل أطول من 600 حرف.',
+  price: 'اكتب السعر كامل بالدينار، مثل 25000.',
+  stock: 'اكتب الكمية رقم صحيح.',
+  position: 'اكتب الترتيب رقم من 0 إلى 999.',
+  image: 'ارفع صورة الساعة.',
+  phone: 'رقم الموبايل غير صحيح.',
+  address: 'اكتب العنوان.',
+  quantity: 'اكتب العدد رقم من 1 إلى 100.',
+}
+
+export class ApiError extends Error {
+  code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+function message(code: string, body: { field?: string; left?: number }) {
+  if (code === 'invalid') return FIELDS[body.field ?? ''] ?? 'أكو معلومة مو صحيحة. راجع الحقول.'
+  if (code === 'not_enough') return `الكمية ما تكفي، المتوفر ${body.left} بس.`
+  if (code === 'has_orders') return 'هاي الساعة عليها طلبات فما تنحذف. شيل علامة "تظهر بالموقع" بدل الحذف.'
+  if (code === 'wrong') return 'كلمة المرور غلط.'
+  if (code === 'too_many') return 'محاولات هواية. جرّب بعد ساعة.'
+  if (code === 'login') return 'انتهت الجلسة. سجّل دخول مرة ثانية.'
+  return 'صار خلل بالسيرفر. جرّب بعد دقيقة.'
+}
+
+/** body: ‏FormData للساعات، وobject للباقي. */
+export async function api<T = unknown>(path: string, method = 'GET', body?: object): Promise<T> {
+  const form = body instanceof FormData
+  let res: Response
+  try {
+    res = await fetch(`/api/admin/${path}`, {
+      method,
+      headers: body && !form ? { 'Content-Type': 'application/json' } : {},
+      body: form ? body : body && JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    })
+  } catch {
+    throw new ApiError('network', 'ما اتصلنا بالسيرفر. شيّك النت وجرّب مرة ثانية.')
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(data.code ?? 'error', message(data.code, data))
+  return data
+}
+
+/** يصغر الصورة بالمتصفح ويشيل بياناتها المخفية (مثل موقع التصوير) قبل الرفع. */
+export async function shrink(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  for (const side of [1400, 1100, 800]) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const encode = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.82))
+    let blob = await encode('image/webp')
+    if (blob?.type !== 'image/webp') blob = await encode('image/jpeg') // Safari ما يكتب WebP
+    if (blob && blob.size < 850_000) return blob
+  }
+  throw new Error('too big')
+}

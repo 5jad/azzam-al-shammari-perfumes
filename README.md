@@ -1,27 +1,29 @@
 # صفحة هبوط الساعات
 
-React + Vite + Tailwind | Django Ninja + PostgreSQL + Celery/Redis | Caddy + Docker Compose
+React + Vite + Tailwind | Cloudflare Worker (TypeScript + Hono) | D1
+
+الموقع والـ API والأدمن كلهم Worker واحد. الجداول تنشئ نفسها أول تشغيل.
+
+## النشر أول مرة
+1. Cloudflare > Workers & Pages > Create > Import a repository، واختار هذا الريبو. اسم المشروع لازم يكون `azam-watches`.
+2. بعد النشر: Settings > Variables and Secrets، ضيف:
+
+| الاسم | النوع | شنو هو |
+|---|---|---|
+| `ADMIN_PASSWORD` | Secret | كلمة مرور الأدمن، 10 أحرف أو أكثر. بدونها الأدمن مقفول |
+| `META_PIXEL_ID` | Text | رقم البكسل |
+| `META_ACCESS_TOKEN` | Secret | توكن Conversions API |
+| `META_TEST_EVENT_CODE` | Text | للفحص فقط، امسحه قبل الإعلان |
+| `IQD_PER_USD` | Text | اختياري، سعر الصرف لتقارير ميتا (1310) |
+
+3. افتح `/admin` > الساعات، واكتب الكمية الحقيقية. قبلها الساعات تطلع "نفدت".
+
+كل رفع على `main` ينشر تلقائياً، والمتغيرات والبيانات تبقى.
 
 ## تعديل المحتوى
-### المنتجات: من `https://DOMAIN/admin/` > الساعات
-- **أول نشر:** الساعتين تطلع "نفدت" لأن مخزونهم صفر. افتح كل وحدة واكتب الكمية بحقل "زيد أو نقّص الكمية".
-- الزبون ما يشوف الكمية. إذا طلب أكثر من المتوفر، الطلب ينرفض ويطلب منه يقلل العدد.
-- الطلب يخصم من المخزون فوراً، وإلغاءه من الـ admin يرجّع الكمية.
-- صورة المنتج الأفضل طولية 8:9. تتصغر وتتحول WebP تلقائياً.
-- الصور والطلبات بالـ volumes: `media` و`pg`. خليهم بالـ backup.
-
-### معلومات المحل: `store.json`
-- `whatsapp`: بصيغة `9647XXXXXXXXX`. إذا فارغ، الأزرار تروح للإنستغرام.
-- رابط إعلان لكل ساعة: `https://DOMAIN/?p=casio-digital`
-
-## النشر
-```bash
-cp .env.example .env   # واملاه
-docker compose up -d --build
-docker compose exec web python manage.py createsuperuser
-```
-الطلبات: `https://DOMAIN/admin/`. تغيير `META_PIXEL_ID` أو `store.json` يحتاج `--build`.
-مع Cloudflare: خلي SSL mode على Full (strict).
+- **الساعات والطلبات:** من `/admin`. الزبون ما يشوف الكمية، وما يكدر يطلب أكثر منها. إلغاء الطلب يرجّع الكمية.
+- **معلومات المحل:** `store.json`. رقم `whatsapp` بصيغة `9647XXXXXXXXX`، وإذا فارغ الأزرار تروح للإنستغرام.
+- **رابط إعلان لكل ساعة:** `/?p=casio-digital`، وتلكاه بصفحة تعديل الساعة.
 
 ## أحداث ميتا
 | الحدث | وقته | Pixel | CAPI |
@@ -30,16 +32,16 @@ docker compose exec web python manage.py createsuperuser
 | ViewContent | الساعة ظهرت بالشاشة | ✓ | ✓ |
 | InitiateCheckout | بدأ يملي الطلب | ✓ | ✓ |
 | Purchase | الطلب انحفظ | ✓ | ✓ |
-| OrderConfirmed | أكدت الطلب من الـ admin | | ✓ |
+| OrderConfirmed | أكدت الطلب من الأدمن | | ✓ |
 
-البكسل والسيرفر يرسلون نفس `event_id` حتى ميتا تحسبه مرة وحدة.
+البكسل والسيرفر يرسلون نفس `event_id` حتى ميتا تحسبه مرة وحدة. أحداث الطلبات اللي تفشل تنعاد تلقائياً لحد ساعة تقريباً.
 
-**الفحص:** Events Manager > Test Events، حط الكود بـ `META_TEST_EVENT_CODE`، شغّل `docker compose up -d`، وسوّي طلب تجريبي. لازم تشوف Purchase من Browser وServer ووحدة منهم Deduplicated. بعدها فرّغ الكود.
+**الفحص:** Events Manager > Test Events، حط الكود بـ `META_TEST_EVENT_CODE` وسوّي طلب تجريبي. لازم تشوف Purchase من Browser وServer ووحدة منهم Deduplicated.
 
 ## التطوير
 ```bash
-cd backend  && DEBUG=1 uv run python manage.py runserver   # يحتاج Postgres وRedis
-cd backend  && DEBUG=1 uv run celery -A config worker -l info
-cd backend  && DEBUG=1 uv run pytest
-cd frontend && npm run dev
+npm ci
+cp .dev.vars.example .dev.vars   # واملا ADMIN_PASSWORD
+npm run dev                      # الموقع كامل على localhost:8787
+npm test
 ```

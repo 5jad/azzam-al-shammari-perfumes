@@ -1,0 +1,6 @@
+# للتشغيل المحلي فقط: cp .dev.vars.example .dev.vars
+# بالموقع الحقيقي تنكتب بلوحة Cloudflare: Settings > Variables and Secrets
+ADMIN_PASSWORD=
+META_PIXEL_ID=
+META_ACCESS_TOKEN=
+META_TEST_EVENT_CODE=

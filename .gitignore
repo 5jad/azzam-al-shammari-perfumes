@@ -1,9 +1,9 @@
+.env
 node_modules/
-.wrangler/
-.dev.vars
 dist/
-.DS_Store
-*.log
-
-.wrangler-home/
-.wrangler-cache/
+dist-demo/
+__pycache__/
+.venv/
+.pytest_cache/
+staticfiles/
+media/

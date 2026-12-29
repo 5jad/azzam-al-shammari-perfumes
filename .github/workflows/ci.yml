@@ -1,0 +1,28 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: watches, POSTGRES_PASSWORD: test, POSTGRES_DB: watches }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U watches" --health-interval 5s --health-retries 10
+    env: { DEBUG: "1", POSTGRES_PASSWORD: test }
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python manage.py makemigrations --check
+      - run: uv run pytest -q
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

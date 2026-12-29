@@ -1,0 +1,12 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  :root, html[data-theme="light"] {
+    --primary: #123a2f; --secondary: #17372d; --accent: #f7f8f5; --header-color: #f7f8f5;
+    --breadcrumbs-bg: #17372d; --breadcrumbs-fg: #dfe6e1; --link-fg: #1c5c4a; --link-hover-color: #0a271f;
+    --button-bg: #123a2f; --button-hover-bg: #0a271f; --default-button-bg: #123a2f;
+    --default-button-hover-bg: #0a271f; --selected-row: #eef3ef;
+  }
+  #branding h1 a:link, #branding h1 a:visited { color: #f7f8f5; }
+</style>
+{% endblock %}

@@ -1,0 +1,32 @@
+{
+  "shop": {
+    "name": "ساعات عزام الشمري",
+    "address": "واسط، الهورة، المجمع الذهبي",
+    "instagram": "azam_sa3at",
+    "whatsapp": "",
+    "warranty": "سنة على المكينة",
+    "deliveryFee": 0,
+    "deliveryDays": ""
+  },
+  "provinces": [
+    { "id": "wasit", "name": "واسط" },
+    { "id": "baghdad", "name": "بغداد" },
+    { "id": "basra", "name": "البصرة" },
+    { "id": "nineveh", "name": "نينوى" },
+    { "id": "erbil", "name": "أربيل" },
+    { "id": "sulaymaniyah", "name": "السليمانية" },
+    { "id": "duhok", "name": "دهوك" },
+    { "id": "halabja", "name": "حلبجة" },
+    { "id": "kirkuk", "name": "كركوك" },
+    { "id": "anbar", "name": "الأنبار" },
+    { "id": "diyala", "name": "ديالى" },
+    { "id": "saladin", "name": "صلاح الدين" },
+    { "id": "babil", "name": "بابل" },
+    { "id": "karbala", "name": "كربلاء" },
+    { "id": "najaf", "name": "النجف" },
+    { "id": "qadisiyah", "name": "الديوانية" },
+    { "id": "muthanna", "name": "المثنى" },
+    { "id": "dhiqar", "name": "ذي قار" },
+    { "id": "maysan", "name": "ميسان" }
+  ]
+}

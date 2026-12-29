@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'El Messiri Variable';
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('@fontsource-variable/el-messiri/files/el-messiri-arabic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC;
+}
+
+@font-face {
+  font-family: 'Alexandria Variable';
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/alexandria/files/alexandria-arabic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Alexandria Variable';
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/alexandria/files/alexandria-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+2212;
+}
+
+/* المتصفح يقص نقاط الياء والجيم داخل input، فالحقول تاخذ نفس الخط بنزول أوسع. */
+@font-face {
+  font-family: 'Alexandria Field';
+  font-display: swap;
+  ascent-override: 100%;
+  descent-override: 55%;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/alexandria/files/alexandria-arabic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Alexandria Field';
+  font-display: swap;
+  ascent-override: 100%;
+  descent-override: 55%;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/alexandria/files/alexandria-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+2212;
+}
+
+/* أسماء الـ tokens نفس shadcn/ui */
+@theme {
+  --font-sans: 'Alexandria Variable', 'Noto Kufi Arabic', Tahoma, sans-serif;
+  --font-display: 'El Messiri Variable', 'Alexandria Variable', 'Noto Naskh Arabic', serif;
+  --color-background: #fcfcfa;
+  --color-foreground: #14231e;
+  --color-primary: #123a2f;
+  --color-primary-hover: #0a271f;
+  --color-primary-foreground: #f7f8f5;
+  --color-secondary: #eceeea;
+  --color-muted-foreground: #50605a;
+  --color-border: #d5dad5;
+  --color-input: #7f8f88;
+  --color-destructive: #a3231b;
+  --color-hero: #17372d;
+  --color-brass: #d8b069;
+  --color-brass-dark: #7a5a1c;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-weight: 350;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  input,
+  select,
+  textarea {
+    font-family: 'Alexandria Field', var(--font-sans);
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  /* الشريط السفلي ما يغطي العنصر اللي عليه الـ focus */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-bottom: 6rem;
+    }
+  }
+  /* حلقتين: وحدة تبين على الفاتح ووحدة على الغامق */
+  :focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 7px var(--color-brass);
+  }
+}
+
+/* حواف صورة الـ hero تذوب بلون الخلفية */
+.hero-image {
+  mask-image: linear-gradient(#000 58%, transparent 88%);
+}
+@media (width >= 64rem) {
+  .hero-image {
+    mask-image: linear-gradient(to right, #000 70%, transparent);
+  }
+}
+.reveal {
+  animation: reveal 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    scale: 1.05;
+  }
+}
+.select {
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 9 7 7 7-7' fill='none' stroke='%2314231e' stroke-width='1.75'/%3E%3C/svg%3E")
+    left 0.9rem center / 1.1rem no-repeat;
+}
+.gift-note {
+  background: #fdfcf8;
+  box-shadow: 0 12px 28px -12px #14231e80;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

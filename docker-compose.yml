@@ -1,0 +1,64 @@
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  environment:
+    DOMAIN: ${DOMAIN:?}
+    SECRET_KEY: ${SECRET_KEY:?}
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    REDIS_URL: redis://redis:6379
+    META_PIXEL_ID: ${META_PIXEL_ID:-}
+    META_CAPI_TOKEN: ${META_CAPI_TOKEN:-}
+    META_API_VERSION: ${META_API_VERSION:-v26.0}
+    META_TEST_EVENT_CODE: ${META_TEST_EVENT_CODE:-}
+    IQD_PER_USD: ${IQD_PER_USD:-1310}
+    SENTRY_DSN: ${SENTRY_DSN:-}
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  web:
+    <<: *backend
+    volumes: [static:/app/staticfiles, media:/app/media]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+      start_period: 30s
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info --concurrency 2
+    depends_on:
+      web: { condition: service_healthy }
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: watches
+      POSTGRES_DB: watches
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U watches"]
+      interval: 5s
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [redis:/data]
+  caddy:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_META_PIXEL_ID: ${META_PIXEL_ID:-}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports: ["80:80", "443:443"]
+    volumes: [static:/srv-static/static:ro, media:/srv-media/media:ro, caddy:/data]
+    depends_on: [web]
+
+volumes: { pg: {}, redis: {}, static: {}, media: {}, caddy: {} }

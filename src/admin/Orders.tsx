@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { control, Field, Input } from '@/components/ui/field'
-import { price, provinces } from '@/lib/store'
+import { price } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { provinces } from '@shared/provinces'
 import { api, STATUSES, type AdminOrder, type Status } from './api'
 
 type Props = { onError: (err: unknown) => string; onStock: () => void }
@@ -148,7 +149,6 @@ function OrderCard({ order: o, onError, onChanged }: { order: AdminOrder; onErro
             </Field>
             <Field id={`address-${o.id}`} label="العنوان"><Input id={`address-${o.id}`} name="address" required maxLength={200} defaultValue={o.address} /></Field>
           </div>
-          <Field id={`gift-${o.id}`} label="نص الكارت"><Input id={`gift-${o.id}`} name="gift_text" maxLength={90} defaultValue={o.gift_text} /></Field>
           <div className="flex gap-3">
             <Button size="sm" disabled={busy}>احفظ</Button>
             <Button size="sm" type="button" variant="outline" onClick={() => setEditing(false)}>رجوع</Button>
@@ -168,8 +168,6 @@ function OrderCard({ order: o, onError, onChanged }: { order: AdminOrder; onErro
             </dd>
             <dt className="text-muted-foreground">العنوان</dt>
             <dd className="break-words">{provinceName(o.province)}، {o.address}</dd>
-            <dt className="text-muted-foreground">الهدية</dt>
-            <dd className="break-words">{o.gift_wrap ? `تغليف${o.gift_text ? `، الكارت: ${o.gift_text}` : '، بدون كتابة'}` : 'بدون تغليف'}</dd>
             <dt className="text-muted-foreground">ميتا</dt>
             <dd>الشراء: {CAPI[o.purchase_capi]}{o.confirmed_capi && `، التأكيد: ${CAPI[o.confirmed_capi]}`}</dd>
           </dl>

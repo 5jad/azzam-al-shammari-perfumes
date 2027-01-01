@@ -12,7 +12,7 @@ command = "npm run build"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/media/*"]
+run_worker_first = ["/", "/api/*", "/media/*"]
 
 # بدون database_id: أول نشر ينشئ القاعدة ويربطها تلقائياً
 [[d1_databases]]

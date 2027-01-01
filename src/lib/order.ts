@@ -1,13 +1,9 @@
-import { DEMO_STOCK } from './demo'
-import { isDemo, shop } from './store'
 import { pixel, trackingFields, uuid } from './tracking'
 
 export type OrderFields = {
   product_id: string
   quantity: number
   expected_total: number
-  gift_wrap: boolean
-  gift_text: string
   name: string
   phone: string
   province: string
@@ -22,15 +18,13 @@ export function validPhone(value: string) {
   return /^7[3-9]\d{8}$/.test(digits.replace(/^(00964|964)?0?/, ''))
 }
 
-export const orderTotal = (unitPrice: number, quantity: number) => unitPrice * quantity + shop.deliveryFee
-
 export class OrderError extends Error {
   /** المنتجات تغيرت بالسيرفر، فلازم نحدثها بالصفحة. */
   stale = false
 }
 
 const CONFLICTS: Record<string, string> = {
-  sold_out: 'هاي الساعة نفدت هسه. اختار ساعة ثانية، أو راسلنا بالإنستغرام.',
+  sold_out: 'هاي الساعة نفدت هسه. اختار لون ثاني أو راسلنا.',
   not_enough: 'العدد اللي طلبته مو متوفر حالياً. قلل العدد ودوس مرة ثانية.',
   price_changed: 'السعر تغير قبل شوية. راجع المجموع الجديد ودوس مرة ثانية.',
 }
@@ -45,11 +39,6 @@ function conflict(code: string) {
 let last = { body: '', ref: '' }
 
 export async function submitOrder(fields: OrderFields): Promise<OrderResult> {
-  if (isDemo) {
-    if (fields.quantity > DEMO_STOCK) throw conflict('not_enough')
-    return { number: 1024, total: fields.expected_total }
-  }
-
   const body = JSON.stringify(fields)
   if (last.body !== body) last = { body, ref: uuid() }
 

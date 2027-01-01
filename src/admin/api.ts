@@ -1,7 +1,16 @@
+import { FIELDS as CONTENT, type Content } from '@shared/content'
+
+export type AdminSettings = {
+  content: Content
+  meta: { pixel_id: string; test_code: string; iqd_per_usd: number; has_token: boolean }
+  username: string
+}
+
 export type AdminProduct = {
   id: number
   slug: string
   name: string
+  color: string
   tagline: string
   features: string
   price: number
@@ -20,8 +29,6 @@ export type AdminOrder = {
   unit_price: number
   quantity: number
   total: number
-  gift_wrap: number
-  gift_text: string
   name: string
   phone: string
   province: string
@@ -47,7 +54,13 @@ const FIELDS: Record<string, string> = {
   price: 'اكتب السعر كامل بالدينار، مثل 25000.',
   stock: 'اكتب الكمية رقم صحيح.',
   position: 'اكتب الترتيب رقم من 0 إلى 999.',
-  image: 'ارفع صورة الساعة.',
+  image: 'ارفع صورة واضحة للساعة.',
+  color_name: 'اسم اللون أطول من 30 حرف.',
+  pixel_id: 'رقم البكسل أرقام بس.',
+  token: 'التوكن طويل زيادة. تأكد نسخته صحيح.',
+  iqd_per_usd: 'اكتب سعر الصرف رقم، مثل 1310.',
+  username: 'اليوزر من 3 إلى 40: حروف إنكليزية وأرقام و _ بس.',
+  password: 'الرمز الجديد لازم 8 أحرف أو أكثر.',
   phone: 'رقم الموبايل غير صحيح.',
   address: 'اكتب العنوان.',
   quantity: 'اكتب العدد رقم من 1 إلى 100.',
@@ -62,10 +75,13 @@ export class ApiError extends Error {
 }
 
 function message(code: string, body: { field?: string; left?: number }) {
-  if (code === 'invalid') return FIELDS[body.field ?? ''] ?? 'أكو معلومة مو صحيحة. راجع الحقول.'
+  if (code === 'invalid') {
+    const label = CONTENT.find((f) => f.key === body.field)?.label
+    return FIELDS[body.field ?? ''] ?? (label ? `راجع حقل "${label}"، بيه شي ناقص أو مو صحيح.` : 'أكو معلومة مو صحيحة. راجع الحقول.')
+  }
   if (code === 'not_enough') return `الكمية ما تكفي، المتوفر ${body.left} بس.`
   if (code === 'has_orders') return 'هاي الساعة عليها طلبات فما تنحذف. شيل علامة "تظهر بالموقع" بدل الحذف.'
-  if (code === 'wrong') return 'كلمة المرور غلط.'
+  if (code === 'wrong') return 'اليوزر أو الرمز غلط.'
   if (code === 'too_many') return 'محاولات هواية. جرّب بعد ساعة.'
   if (code === 'login') return 'انتهت الجلسة. سجّل دخول مرة ثانية.'
   return 'صار خلل بالسيرفر. جرّب بعد دقيقة.'
@@ -88,6 +104,13 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: obje
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(data.code ?? 'error', message(data.code, data))
   return data
+}
+
+const ARABIC = '٠١٢٣٤٥٦٧٨٩'
+/** يقبل 25,000 والأرقام العربية. الفارغ = صفر. */
+export function toNumber(value: string) {
+  const clean = value.replace(/[٠-٩]/g, (d) => String(ARABIC.indexOf(d))).replace(/[\s,،\u200e\u200f]/g, '').replace('−', '-')
+  return clean === '' ? 0 : Number(clean)
 }
 
 /** يصغر الصورة بالمتصفح ويشيل بياناتها المخفية (مثل موقع التصوير) قبل الرفع. */

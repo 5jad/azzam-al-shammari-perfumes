@@ -170,18 +170,18 @@ def strap_path(s, start=1.9, straight=0.35, radius=STRAP_RADIUS):
 
 
 # ---------- الساعات ----------
-def dress_watch(root):
+def dress_watch(root, dial, marks):
     lathe([(0, -0.42), (1.75, -0.42), (1.96, -0.3), (2.06, -0.08), (2.06, 0.12), (1.98, 0.2)], BRUSHED, root)
     lathe([(1.98, 0.2), (1.97, 0.26), (1.84, 0.41), (1.76, 0.43), (1.73, 0.4), (1.72, 0.16)], STEEL, root)
-    lathe([(1.72, 0.3), (1.62, 0.13)], DIAL, root)
-    disc(1.73, 0.13, DIAL, root)
+    lathe([(1.72, 0.3), (1.62, 0.13)], dial, root)
+    disc(1.73, 0.13, dial, root)
     lathe([(1.74, 0.41), (1.6, 0.46), (1.2, 0.5), (0.6, 0.52), (0.001, 0.525)], CRYSTAL, root)
     for i in range(60):
         a = math.radians(i * 6)
         rot = (0, 0, -a)
         at = lambda r, z: (r * math.sin(a), r * math.cos(a), z)  # noqa: E731
         if i % 5:
-            box((0.014, 0.07, 0.01), at(1.55, 0.136), INK, root, 0, rot)
+            box((0.014, 0.07, 0.01), at(1.55, 0.136), marks, root, 0, rot)
         elif i == 0:
             for dx in (-0.065, 0.065):
                 box((0.075, 0.36, 0.07), (dx, 1.33, 0.165), BRASS, root, 0.02)
@@ -206,7 +206,7 @@ def dress_watch(root):
 
     hand(0.92, 0.085, 0.2, 10 * 30 + 4.6, BRASS)
     hand(1.42, 0.07, 0.245, 9.2 * 6, BRASS)
-    box((0.016, 1.9, 0.012), (0, 0, 0), INK, empty((0, 0, 0.295), (0, 0, -math.radians(212)), root), 0).location = (0, 0.5, 0)
+    box((0.016, 1.9, 0.012), (0, 0, 0), marks, empty((0, 0, 0.295), (0, 0, -math.radians(212)), root), 0).location = (0, 0.5, 0)
     lathe([(0.001, 0.33), (0.07, 0.325), (0.09, 0.3), (0.09, 0.2)], BRASS, root, 48)
     # التاج
     c = empty((2.05, 0, -0.02), (0, math.pi / 2, 0), root)
@@ -230,72 +230,13 @@ def dress_watch(root):
                 box((w * 0.58, 0.345, 0.21), (s * w * 0.69, 0.0, 0), BRUSHED, e, 0.045)
 
 
-SEG = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+# لونين لنفس الساعة
+WATCH = {
+    "dress": lambda root: dress_watch(root, DIAL, INK),
+    "black": lambda root: dress_watch(root, mat("dial-black", "#0b0f0e", 0.5, 0.28), WHITE),
+}
 
 
-def seven(ch, x, y, h, root, z):
-    w, t = h * 0.5, h * 0.12
-    H = [(-w / 2 + t * 0.35, 0), (-w / 2 + t, t / 2), (w / 2 - t, t / 2), (w / 2 - t * 0.35, 0), (w / 2 - t, -t / 2), (-w / 2 + t, -t / 2)]
-    k = h / 2
-    V = [(0, k / 2 - t * 0.35), (t / 2, k / 2 - t), (t / 2, -k / 2 + t), (0, -k / 2 + t * 0.35), (-t / 2, -k / 2 + t), (-t / 2, k / 2 - t)]
-    pos = {"a": (0, k, H), "g": (0, 0, H), "d": (0, -k, H), "b": (w / 2, k / 2, V), "c": (w / 2, -k / 2, V), "f": (-w / 2, k / 2, V), "e": (-w / 2, -k / 2, V)}
-    for s in SEG[ch]:
-        dx, dy, shape = pos[s]
-        pts = [(x + dx + px, y + dy + py, z) for px, py in shape]
-        add("seg", pts, [tuple(reversed(range(6)))], LCD_INK, root)
-
-
-def digital_watch(root):
-    def octa(w, h, c):
-        return [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
-
-    prism(octa(1.95, 1.95, 0.55), -0.45, 0.22, RESIN, root, 0.12)
-    prism(octa(1.72, 1.72, 0.5), 0.1, 0.4, RESIN, root, 0.07)
-    prism(octa(1.5, 1.45, 0.42), 0.2, 0.43, STEEL, root, 0.03)
-    prism(octa(1.44, 1.39, 0.4), 0.2, 0.445, RESIN_GLOSS, root, 0.012)
-    box((2.36, 1.42, 0.02), (0, -0.05, 0.446), LCD, root, 0.008)
-    z = 0.4585
-    for ch, x in (("1", -0.94), ("0", -0.52), ("0", 0.06), ("8", 0.46)):
-        seven(ch, x, -0.22, 0.62, root, z)
-    for y in (-0.09, -0.36):
-        box((0.065, 0.065, 0.002), (-0.22, y, z), LCD_INK, root, 0)
-    for ch, x in (("3", 0.8), ("6", 1.02)):
-        seven(ch, x, -0.36, 0.32, root, z)
-    for ch, x in (("1", 0.8), ("4", 1.02)):
-        seven(ch, x, 0.42, 0.24, root, z)
-    box((2.2, 0.018, 0.002), (0, 0.22, z), LCD_INK, root, 0)
-    for i in range(7):
-        box((0.1, 0.05 if i != 3 else 0.14, 0.002), (-1.02 + i * 0.2, 0.42, z), LCD_INK, root, 0)
-    for y in (1.02, -1.12):
-        box((1.5, 0.035, 0.012), (0, y, 0.447), BRASS, root, 0.004)
-    for x in (-1.98, 1.98):
-        for y in (-0.85, 0.85):
-            box((0.24, 0.42, 0.24), (x, y, -0.05), STEEL, root, 0.05)
-    for side in (0, math.pi):
-        r = empty((0, 0, -0.18), (0, 0, side), root)
-        prism([(-1.32, 1.5), (1.32, 1.5), (1.12, 2.25), (-1.12, 2.25)], -0.2, 0.2, RESIN, r, 0.08)
-        n, v, f = 60, [], []
-        for i in range(n):
-            y, z2, a = strap_path(0.2 + i * 0.105)
-            w = 1.12 - 0.0045 * i
-            nrm = (math.sin(a), math.cos(a))
-            prof = [(-w, -0.13), (-w, 0.04), (-w + 0.07, 0.1), (-w + 0.28, 0.1), (-w + 0.34, 0.05), (w - 0.34, 0.05), (w - 0.28, 0.1), (w - 0.07, 0.1), (w, 0.04), (w, -0.13)]
-            v += [(x, y + h * nrm[0], z2 + h * nrm[1]) for x, h in prof]
-        k = 10
-        for i in range(n - 1):
-            f += [(i * k + p, i * k + p + 1, (i + 1) * k + p + 1, (i + 1) * k + p) for p in range(k - 1)]
-        ob = add("strap", v, f, RESIN, r)
-        ob.data.shade_smooth()
-        ob.data.set_sharp_from_angle(angle=math.radians(25))
-        for i in range(9):
-            y, z2, a = strap_path(0.75 + i * 0.42)
-            box((1.2, 0.1, 0.05), (0, y + 0.06 * math.sin(a), z2 + 0.06 * math.cos(a)), RESIN_GLOSS, r, 0.02, (-a, 0, 0))
-
-
-WATCH = {"dress": dress_watch, "digital": digital_watch}
-
-
-# ---------- العلبة ----------
 def pillow(size, loc, material, parent=None, p=3.6):
     v, f, nu, nv = [], [], 96, 48
     pw = lambda x, e: math.copysign(abs(x) ** (2 / e), x)  # noqa: E731
@@ -464,17 +405,6 @@ elif kind == "product":
     light((12, 2, 10), (0, 0, 4), (2, 14), 1500)
     light((-13, -4, 7), (0, 0, 4), (1.5, 12), 500)
     camera((0, -9, 30), (0, -0.2, 4.0), 96, (1200, 1350))
-elif kind == "gift":
-    ground("#eef0ec", 0.9)
-    world("#ffffff", 0.3)
-    b = empty((0, 0, 0), (0, 0, math.radians(24)))
-    box((BW, BL, BH), (0, 0, BH / 2), GREEN, b, 0.05)
-    lid(empty((0, 0, BH + 0.25), (0, 0, 0), b), bow_rot=math.radians(-28))
-    card((5.0, -6.4, 0.6), (math.radians(16), 0, math.radians(-12)), 4.2)
-    light((-10, 7, 18), (0, 0, 3), (9, 9), 4200, "#fff6e6")
-    light((14, 0, 10), (0, 0, 3), (3, 13), 1500)
-    light((0, -15, 9), (0, 0, 3), (12, 3), 700)
-    camera((0.6, -21, 23), (0.7, -1.2, 1.6), 56, (1400, 1200), fstop=5)
 
 scene.render.engine = "CYCLES"
 c = scene.cycles

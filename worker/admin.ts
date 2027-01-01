@@ -1,66 +1,142 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { allow, setup, type Env, type OrderRow, type ProductRow } from './db'
-import { int, Invalid, network, phone, province, text, type Body } from './input'
+import { allow, saveSetting, type Account, type Env, type OrderRow, type ProductRow, type Settings } from './db'
+import { content, int, Invalid, network, phone, province, text, type Body } from './input'
 import { sendDue } from './meta'
 
 const COOKIE = 'watch_admin'
 const cookieOptions = { path: '/', prefix: 'host', secure: true, httpOnly: true, sameSite: 'Strict' } as const
 const SESSION_DAYS = 30
-const MIN_PASSWORD = 10
 const MAX_IMAGE = 900_000 // حد D1 للصف الواحد 2MB
 const PAGE = 30
 const STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled']
 
+// ---------- الدخول ----------
 const bytes = (value: string) => new TextEncoder().encode(value)
+const toHex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('')
+const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16))
 
-// كلمة المرور جزء من المفتاح، فتغييرها يطلّع كل الأجهزة المسجلة
-async function sessionKey(env: Env) {
-  const raw = bytes(`${await setup(env.DB)}:${env.ADMIN_PASSWORD}`)
+/** الصيغة: pbkdf2$عدد الدورات$salt$hash. الدورات قليلة لأن الخطة المجانية تحدد وقت المعالج. */
+async function hashPassword(password: string, salt = toHex(crypto.getRandomValues(new Uint8Array(16)).buffer), rounds = 25_000) {
+  const key = await crypto.subtle.importKey('raw', bytes(password), 'PBKDF2', false, ['deriveBits'])
+  const params = { name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(salt), iterations: rounds }
+  return `pbkdf2$${rounds}$${salt}$${toHex(await crypto.subtle.deriveBits(params, key, 256))}`
+}
+
+async function checkPassword(password: string, hash: string) {
+  const [, rounds, salt] = hash.split('$')
+  return crypto.subtle.timingSafeEqual(bytes(await hashPassword(password, salt, Number(rounds))), bytes(hash))
+}
+
+const normalUser = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '')
+
+/** ADMIN_PASSWORD بـ Cloudflare هو باب الطوارئ: يفتح بأي يوزر إذا انّسى الرمز. */
+async function checkLogin(env: Env, account: Account | null, username: unknown, password: unknown) {
+  if (typeof password !== 'string' || !password || password.length > 200) return false
+  const rescue = env.ADMIN_PASSWORD ?? ''
+  if (rescue.length >= 10) {
+    const [a, b] = await Promise.all([password, rescue].map((v) => crypto.subtle.digest('SHA-256', bytes(v))))
+    if (crypto.subtle.timingSafeEqual(a, b)) return true
+  }
+  // نفحص الرمز حتى لو اليوزر غلط، فالوقت ما يكشف أي واحد الغلط
+  return !!account && (await checkPassword(password, account.hash)) && normalUser(username) === account.username
+}
+
+// الحساب جزء من المفتاح، فتغيير الرمز يطلّع كل الأجهزة المسجلة
+function sessionKey(env: Env, { secret, account }: Pick<Settings, 'secret' | 'account'>) {
+  const raw = bytes(`${secret}:${account?.hash}:${env.ADMIN_PASSWORD}`)
   return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 }
 
-async function samePassword(a: string, b: string) {
-  const [x, y] = await Promise.all([a, b].map((v) => crypto.subtle.digest('SHA-256', bytes(v))))
-  return crypto.subtle.timingSafeEqual(x, y)
+async function newSession(env: Env, settings: Pick<Settings, 'secret' | 'account'>) {
+  const expires = String(Date.now() + SESSION_DAYS * 86_400_000)
+  return `${expires}.${toHex(await crypto.subtle.sign('HMAC', await sessionKey(env, settings), bytes(expires)))}`
 }
 
-async function validSession(env: Env, token = '') {
+async function validSession(env: Env, settings: Settings, token = '') {
   const [expires, mac = ''] = token.split('.')
-  if (!(Number(expires) > Date.now()) || !/^([\da-f]{2}){32}$/.test(mac)) return false
-  const signature = Uint8Array.from(mac.match(/../g)!, (h) => parseInt(h, 16))
-  return crypto.subtle.verify('HMAC', await sessionKey(env), signature, bytes(expires))
+  if (!(Number(expires) > Date.now()) || !/^[\da-f]{64}$/.test(mac)) return false
+  return crypto.subtle.verify('HMAC', await sessionKey(env, settings), fromHex(mac), bytes(expires))
 }
 
-export const admin = new Hono<{ Bindings: Env }>()
+export const admin = new Hono<{ Bindings: Env; Variables: { settings: Settings } }>()
 
 admin.use(async (c, next) => {
   if (c.req.method !== 'GET' && c.req.header('Origin') !== new URL(c.req.url).origin) return c.json({ code: 'origin' }, 403)
-  // بدون كلمة مرور قوية الأدمن يبقى مقفول
-  const password = c.env.ADMIN_PASSWORD ?? ''
-  if (password.length < MIN_PASSWORD || password.startsWith('ChangeMe')) return c.json({ code: 'no_password' }, 503)
-  if (c.req.path !== '/api/admin/login' && !(await validSession(c.env, getCookie(c, COOKIE, 'host')))) {
+  const settings = c.get('settings')
+  if (!settings.account && (c.env.ADMIN_PASSWORD ?? '').length < 10) return c.json({ code: 'no_password' }, 503)
+  if (c.req.path !== '/api/admin/login' && !(await validSession(c.env, settings, getCookie(c, COOKIE, 'host')))) {
     return c.json({ code: 'login' }, 401)
   }
   await next()
 })
 
 admin.post('/login', async (c) => {
-  if (!(await allow(c.env.DB, `login:${network(c.req.raw)}`, 10))) return c.json({ code: 'too_many' }, 429)
-  const { password } = await c.req.json<Body>()
-  if (typeof password !== 'string' || !(await samePassword(password, c.env.ADMIN_PASSWORD!))) {
-    return c.json({ code: 'wrong' }, 403)
+  // حد لكل شبكة، وحد للكل حتى لو التخمين جاي من هواية عناوين
+  const db = c.env.DB
+  if (!(await allow(db, `login:${network(c.req.raw)}`, 10)) || !(await allow(db, 'login', 100))) {
+    return c.json({ code: 'too_many' }, 429)
   }
-  const expires = String(Date.now() + SESSION_DAYS * 86_400_000)
-  const mac = await crypto.subtle.sign('HMAC', await sessionKey(c.env), bytes(expires))
-  const hex = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('')
-  setCookie(c, COOKIE, `${expires}.${hex}`, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 })
+  const { username, password } = await c.req.json<Body>()
+  const settings = c.get('settings')
+  if (!(await checkLogin(c.env, settings.account, username, password))) return c.json({ code: 'wrong' }, 403)
+  setCookie(c, COOKIE, await newSession(c.env, settings), { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 })
   return c.json({ ok: true })
 })
 
 admin.post('/logout', (c) => {
   deleteCookie(c, COOKIE, cookieOptions)
   return c.json({ ok: true })
+})
+
+// ---------- الإعدادات ----------
+admin.get('/settings', (c) => {
+  const { content, meta, account } = c.get('settings')
+  const { token, ...visible } = meta // التوكن ما يرجع للمتصفح أبداً
+  return c.json({ content, meta: { ...visible, has_token: !!token }, username: account?.username ?? '' })
+})
+
+admin.post('/account', async (c) => {
+  if (!(await allow(c.env.DB, `login:${network(c.req.raw)}`, 10))) return c.json({ code: 'too_many' }, 429)
+  const settings = c.get('settings')
+  const body = await c.req.json<Body>()
+  if (!(await checkLogin(c.env, settings.account, settings.account?.username, body.current))) return c.json({ code: 'wrong' }, 403)
+  const username = normalUser(body.username)
+  if (!/^[\w.-]{3,40}$/.test(username)) throw new Invalid('username')
+  if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 200) throw new Invalid('password')
+  const account = { username, hash: await hashPassword(body.password) }
+  await saveSetting(c.env.DB, 'account', account).run()
+  const session = await newSession(c.env, { ...settings, account })
+  setCookie(c, COOKIE, session, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 })
+  return c.json({ ok: true })
+})
+
+admin.post('/meta', async (c) => {
+  const body = await c.req.json<Body>()
+  const pixel_id = text(body.pixel_id ?? '', 'pixel_id', 0, 30)
+  if (!/^\d*$/.test(pixel_id)) throw new Invalid('pixel_id')
+  await saveSetting(c.env.DB, 'meta', {
+    pixel_id,
+    token: text(body.token ?? '', 'token', 0, 1000) || c.get('settings').meta.token, // فارغ = يبقى القديم
+    test_code: text(body.test_code ?? '', 'test_code', 0, 40),
+    iqd_per_usd: int(body.iqd_per_usd, 'iqd_per_usd', 100, 100_000),
+  }).run()
+  return c.json({ ok: true })
+})
+
+admin.post('/content', async (c) => {
+  const db = c.env.DB
+  const form = await c.req.raw.formData()
+  const image = await readImage(form)
+  const old = c.get('settings').content.hero_image
+  const next = content(JSON.parse(String(form.get('data'))))
+  // الصورة يا تبقى نفسها، يا ترجع للأصلية، يا تجي وية هذا الطلب
+  next.hero_image = image?.id ?? (next.hero_image && old)
+  const statements = [saveSetting(db, 'content', next)]
+  if (image) statements.push(saveImage(db, image))
+  if (old && old !== next.hero_image) statements.push(db.prepare(`DELETE FROM watch_images WHERE id = ?`).bind(old))
+  await db.batch(statements)
+  return c.json({ hero_image: next.hero_image })
 })
 
 // ---------- الساعات ----------
@@ -78,22 +154,26 @@ function isImage(b: Uint8Array): string | null {
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : null
 }
 
+type Image = { id: string; mime: string; data: ArrayBuffer }
+
+async function readImage(form: FormData): Promise<Image | null> {
+  const file = form.get('image') as unknown as File | string | null
+  if (!file || typeof file === 'string') return null
+  const data = await file.arrayBuffer()
+  const mime = isImage(new Uint8Array(data))
+  if (!mime || data.byteLength > MAX_IMAGE) throw new Invalid('image')
+  return { id: crypto.randomUUID(), mime, data }
+}
+
 /** النموذج: data = الحقول JSON، وimage = الصورة بعد ما صغرها المتصفح (اختيارية بالتعديل). */
 async function readProduct(req: Request) {
   const form = await req.formData()
   const data = JSON.parse(String(form.get('data'))) as Body
-  const file = form.get('image') as unknown as File | string | null
-  let image: { id: string; mime: string; data: ArrayBuffer } | null = null
-  if (file && typeof file !== 'string') {
-    const buffer = await file.arrayBuffer()
-    const mime = isImage(new Uint8Array(buffer))
-    if (!mime || buffer.byteLength > MAX_IMAGE) throw new Invalid('image')
-    image = { id: crypto.randomUUID(), mime, data: buffer }
-  }
   const features = String(data.features ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n')
   return {
-    image,
+    image: await readImage(form),
     name: text(data.name, 'name', 2, 60),
+    color: text(data.color ?? '', 'color_name', 0, 30),
     tagline: text(data.tagline ?? '', 'tagline', 0, 120),
     features: text(features, 'features', 0, 600),
     price: int(data.price, 'price', 250, 100_000_000), // 25 بدل 25000 غلطة شائعة
@@ -103,7 +183,7 @@ async function readProduct(req: Request) {
   }
 }
 
-const saveImage = (db: D1Database, image: { id: string; mime: string; data: ArrayBuffer }) =>
+const saveImage = (db: D1Database, image: Image) =>
   db.prepare(`INSERT INTO watch_images (id, mime, data) VALUES (?, ?, ?)`).bind(image.id, image.mime, image.data)
 
 admin.post('/products', async (c) => {
@@ -114,9 +194,9 @@ admin.post('/products', async (c) => {
   await c.env.DB.batch([
     saveImage(c.env.DB, p.image),
     c.env.DB.prepare(
-      `INSERT INTO watch_products (slug, name, tagline, features, price, is_active, position, stock, image_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(slug, p.name, p.tagline, p.features, p.price, p.active, p.position, p.stock, p.image.id),
+      `INSERT INTO watch_products (slug, name, color, tagline, features, price, is_active, position, stock, image_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(slug, p.name, p.color, p.tagline, p.features, p.price, p.active, p.position, p.stock, p.image.id),
   ])
   return c.json({ ok: true }, 201)
 })
@@ -130,9 +210,9 @@ admin.post('/products/:id', async (c) => {
   // المخزون ينزاد وينقص بس: لو ينكتب رقم مباشر، الطلبات اللي توصل والصفحة مفتوحة تنمسح من الحساب
   const statements = [
     db.prepare(
-      `UPDATE watch_products SET name = ?, tagline = ?, features = ?, price = ?, is_active = ?, position = ?,
+      `UPDATE watch_products SET name = ?, color = ?, tagline = ?, features = ?, price = ?, is_active = ?, position = ?,
          stock = stock + ?, image_id = coalesce(?, image_id) WHERE id = ?`,
-    ).bind(p.name, p.tagline, p.features, p.price, p.active, p.position, p.stock, p.image?.id ?? null, id),
+    ).bind(p.name, p.color, p.tagline, p.features, p.price, p.active, p.position, p.stock, p.image?.id ?? null, id),
   ]
   if (p.image) {
     statements.push(saveImage(db, p.image))
@@ -174,7 +254,7 @@ admin.get('/orders', async (c) => {
   const before = Number(c.req.query('before')) || Number.MAX_SAFE_INTEGER
   const [orders, counts] = await db.batch<Record<string, unknown>>([
     db.prepare(
-      `SELECT id, status, product_name, unit_price, quantity, total, gift_wrap, gift_text, name, phone, province, address,
+      `SELECT id, status, product_name, unit_price, quantity, total, name, phone, province, address,
          purchase_capi, confirmed_capi, created_at
        FROM watch_orders
        WHERE id < ?1 AND (?2 = '' OR status = ?2)
@@ -203,12 +283,12 @@ admin.post('/orders/:id', async (c) => {
   const res = await stockGuard(db, order.product_id, () =>
     db.prepare(
       `UPDATE watch_orders SET status = ?1, total = total + (?2 - quantity) * unit_price, quantity = ?2,
-         name = ?3, phone = ?4, province = ?5, address = ?6, gift_text = ?7 WHERE id = ?8`,
+         name = ?3, phone = ?4, province = ?5, address = ?6 WHERE id = ?7`,
     ).bind(
       status, quantity, text(v.name, 'name', 2, 80), phone(v.phone), province(v.province),
-      text(v.address, 'address', 3, 200), text(v.gift_text, 'gift_text', 0, 90), id,
+      text(v.address, 'address', 3, 200), id,
     ).run(),
   )
-  c.executionCtx.waitUntil(sendDue(c.env))
+  c.executionCtx.waitUntil(sendDue(db, c.get('settings').meta))
   return res
 })

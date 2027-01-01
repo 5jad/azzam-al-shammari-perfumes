@@ -49,8 +49,8 @@
   --font-display: 'El Messiri Variable', 'Alexandria Variable', 'Noto Naskh Arabic', serif;
   --color-background: #fcfcfa;
   --color-foreground: #14231e;
-  --color-primary: #123a2f;
-  --color-primary-hover: #0a271f;
+  --color-primary: #17372d; /* يتغير من الأدمن وية hero */
+  --color-primary-hover: color-mix(in srgb, var(--color-primary), #000 35%);
   --color-primary-foreground: #f7f8f5;
   --color-secondary: #eceeea;
   --color-muted-foreground: #50605a;
@@ -125,10 +125,6 @@
   background: #fff
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 9 7 7 7-7' fill='none' stroke='%2314231e' stroke-width='1.75'/%3E%3C/svg%3E")
     left 0.9rem center / 1.1rem no-repeat;
-}
-.gift-note {
-  background: #fdfcf8;
-  box-shadow: 0 12px 28px -12px #14231e80;
 }
 
 @media (prefers-reduced-motion: reduce) {

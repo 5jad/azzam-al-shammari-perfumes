@@ -3,19 +3,15 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const root = fileURLToPath(new URL('.', import.meta.url))
-
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@store': `${root}store.json`,
+      '@shared': fileURLToPath(new URL('./shared', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   server: {
     proxy: { '/api': 'http://localhost:8787', '/media': 'http://localhost:8787' },
   },
-  // نسخة المعاينة: كل شي مدموج حتى تنفتح من ملف واحد.
-  build: mode === 'demo' ? { outDir: 'dist-demo', assetsInlineLimit: 10_000_000 } : {},
-}))
+})

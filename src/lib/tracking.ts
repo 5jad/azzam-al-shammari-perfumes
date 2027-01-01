@@ -1,4 +1,4 @@
-import { isDemo, type Product } from './store'
+import { fullName, type Product } from './store'
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void
@@ -37,7 +37,7 @@ export const trackingFields = () => ({
 })
 
 export function initPixel(id: string) {
-  if (!id || isDemo || window.fbq) return
+  if (!id || window.fbq) return
   const fbq = function (...args: unknown[]) {
     if (fbq.callMethod) fbq.callMethod(...args)
     else fbq.queue.push(args)
@@ -64,10 +64,10 @@ const sent = new Set<string>()
 /** حدث تصفح: مرة وحدة لكل منتج، من البكسل والسيرفر بنفس event_id. */
 export function trackBrowse(name: 'ViewContent' | 'InitiateCheckout', product: Product) {
   const key = `${name}:${product.id}`
-  if (isDemo || sent.has(key)) return
+  if (sent.has(key)) return
   sent.add(key)
   const event_id = uuid()
-  pixel(name, { content_type: 'product', content_ids: [product.id], content_name: product.name }, event_id)
+  pixel(name, { content_type: 'product', content_ids: [product.id], content_name: fullName(product) }, event_id)
   fetch('/api/events', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -1,10 +1,10 @@
 import { Accordion as Primitive } from 'radix-ui'
 
-export function Accordion({ items }: { items: { q: string; a: string }[] }) {
+export function Accordion({ items }: { items: [question: string, answer: string][] }) {
   return (
     <Primitive.Root type="single" collapsible className="divide-y divide-border border-y border-border">
-      {items.map(({ q, a }) => (
-        <Primitive.Item key={q} value={q}>
+      {items.map(([q, a], i) => (
+        <Primitive.Item key={i} value={String(i)}>
           <Primitive.Header>
             <Primitive.Trigger className="group flex w-full items-center justify-between gap-4 py-6 text-start text-lg font-medium">
               {q}

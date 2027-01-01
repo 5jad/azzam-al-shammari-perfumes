@@ -1,7 +1,7 @@
-import store from '../store.json'
+import { contrastOnWhite, FIELDS, type Content, type Field, type Pair } from '../shared/content'
+import { provinces } from '../shared/provinces'
 
-export const DELIVERY_FEE = store.shop.deliveryFee
-const PROVINCES = new Set(store.provinces.map((p) => p.id))
+const PROVINCES = new Set(provinces.map((p) => p.id))
 
 /** بيانات غلط من المتصفح: ترجع 422. */
 export class Invalid extends Error {}
@@ -61,3 +61,34 @@ export function network(req: Request): string {
   const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown'
   return ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip
 }
+
+function pairs(value: unknown, field: string, max: number): Pair[] {
+  if (!Array.isArray(value) || value.length > max) throw new Invalid(field)
+  return value.map((row) => [text(row?.[0], field, 1, 120), text(row?.[1], field, 1, 600)])
+}
+
+function field(f: Field, value: unknown): unknown {
+  switch (f.type) {
+    case 'text':
+    case 'long':
+      return text(value, f.key, f.required ? 1 : 0, f.max)
+    case 'number':
+      return int(value, f.key, 0, f.max)
+    case 'pairs':
+      return pairs(value, f.key, f.max)
+    case 'phone':
+      return value === '' ? '' : phone(value)
+    case 'instagram': {
+      const user = text(value, f.key, 1, 200).replace(/^.*instagram\.com\//, '').replace(/^@/, '').replace(/[/?].*$/, '')
+      if (!/^[\w.]{1,30}$/.test(user)) throw new Invalid(f.key)
+      return user
+    }
+    case 'color':
+      if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value) || contrastOnWhite(value) < 4.5) throw new Invalid(f.key)
+      return value.toLowerCase()
+    case 'image':
+      return value === '' ? '' : uuid(value)
+  }
+}
+
+export const content = (body: Body) => Object.fromEntries(FIELDS.map((f) => [f.key, field(f, body[f.key])])) as Content

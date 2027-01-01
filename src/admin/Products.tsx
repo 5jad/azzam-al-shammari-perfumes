@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { control, Field, Input } from '@/components/ui/field'
-import { price, render } from '@/lib/store'
+import { fullName, price, render } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { api, shrink, type AdminProduct } from './api'
+import { api, shrink, toNumber, type AdminProduct } from './api'
 
 type Props = { products: AdminProduct[]; reload: () => Promise<void>; onError: (err: unknown) => string }
 
@@ -38,7 +38,7 @@ export function Products({ products, reload, onError }: Props) {
     <>
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-2xl">الساعات</h2>
-        <Button size="sm" onClick={() => open('new')}>أضف ساعة</Button>
+        <Button size="sm" onClick={() => open('new')}>أضف لون</Button>
       </div>
       <p role="status" className="mt-3 font-medium">{saved}</p>
       <ul className="mt-3 divide-y divide-border border-y border-border">
@@ -46,12 +46,12 @@ export function Products({ products, reload, onError }: Props) {
           <li key={p.id} className="flex items-center gap-4 py-4">
             <img src={photo(p)} alt="" className="h-24 w-[5.25rem] shrink-0 bg-secondary object-cover" />
             <div className="min-w-0 grow leading-7">
-              <h3 className="text-lg break-words">{p.name}</h3>
+              <h3 className="text-lg break-words">{fullName(p)}</h3>
               <p>{price(p.price)}</p>
               <p className={cn(p.stock === 0 && 'font-semibold text-destructive')}>{p.stock ? `المتوفر ${p.stock}` : 'نفدت'}</p>
               {!p.is_active && <p className="text-sm text-muted-foreground">مخفية عن الموقع</p>}
             </div>
-            <Button size="sm" variant="outline" aria-label={`تعديل ${p.name}`} onClick={() => open(p)}>تعديل</Button>
+            <Button size="sm" variant="outline" aria-label={`تعديل ${fullName(p)}`} onClick={() => open(p)}>تعديل</Button>
           </li>
         ))}
       </ul>
@@ -68,16 +68,10 @@ type FormProps = {
   onSaved: (text: string) => Promise<void>
 }
 
-const ARABIC = '٠١٢٣٤٥٦٧٨٩'
-/** يقبل 25,000 والأرقام العربية. الفارغ = صفر. */
-function toNumber(value: string) {
-  const clean = value.replace(/[٠-٩]/g, (d) => String(ARABIC.indexOf(d))).replace(/[\s,،\u200e\u200f]/g, '').replace('−', '-')
-  return clean === '' ? 0 : Number(clean)
-}
-
 function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormProps) {
   const [v, setV] = useState({
     name: product?.name ?? '',
+    color: product?.color ?? '',
     tagline: product?.tagline ?? '',
     features: product?.features ?? '',
     price: product ? String(product.price) : '',
@@ -96,7 +90,7 @@ function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormP
   }, [])
   useEffect(() => () => { if (image) URL.revokeObjectURL(image.url) }, [image])
 
-  const bind = (key: 'name' | 'tagline' | 'features' | 'price' | 'stock' | 'position') => ({
+  const bind = (key: 'name' | 'color' | 'tagline' | 'features' | 'price' | 'stock' | 'position') => ({
     id: key,
     value: v[key],
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV((old) => ({ ...old, [key]: e.target.value })),
@@ -127,7 +121,7 @@ function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormP
     setError('')
     try {
       await api(product ? `products/${product.id}` : 'products', 'POST', body)
-      await onSaved(`انحفظت "${v.name.trim()}".`)
+      await onSaved(`انحفظت "${fullName({ name: v.name.trim(), color: v.color.trim() })}".`)
     } catch (err) {
       setError(onError(err))
       setBusy('')
@@ -138,7 +132,7 @@ function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormP
     setBusy('دا نحذف…')
     try {
       await api(`products/${product!.id}`, 'DELETE')
-      await onSaved(`انحذفت "${product!.name}".`)
+      await onSaved(`انحذفت "${fullName(product!)}".`)
     } catch (err) {
       setError(onError(err))
       setBusy('')
@@ -150,7 +144,7 @@ function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormP
 
   return (
     <form onSubmit={submit} className="max-w-xl space-y-7">
-      <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none">{product ? `تعديل ${product.name}` : 'ساعة جديدة'}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none">{product ? `تعديل ${fullName(product)}` : 'لون جديد'}</h2>
 
       <div className="flex items-end gap-5">
         {src ? <img src={src} alt="صورة الساعة الحالية" className="h-40 w-36 bg-secondary object-cover" /> : <div className="h-40 w-36 bg-secondary" />}
@@ -164,6 +158,7 @@ function ProductForm({ product, nextPosition, onError, onClose, onSaved }: FormP
       </div>
 
       <Field id="name" label="اسم الساعة"><Input {...bind('name')} required minLength={2} maxLength={60} /></Field>
+      <Field id="color" label="اللون" hint="كل لون ينضاف لوحده، بصورته وكميته. مثل: أسود."><Input {...bind('color')} maxLength={30} /></Field>
       <Field id="tagline" label="وصف قصير (اختياري)"><Input {...bind('tagline')} maxLength={120} /></Field>
       <Field id="features" label="التفاصيل (اختياري)" hint="كل تفصيلة بسطر.">
         <textarea {...bind('features')} rows={5} maxLength={600} className={cn(control, 'block py-3')} />

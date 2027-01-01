@@ -1,17 +1,19 @@
+import { DEFAULTS, type Content } from '../shared/content'
+
 export type Env = {
   DB: D1Database
+  ASSETS: Fetcher
   ADMIN_PASSWORD?: string
   META_PIXEL_ID?: string
   META_ACCESS_TOKEN?: string
   META_TEST_EVENT_CODE?: string
-  META_API_VERSION?: string
-  IQD_PER_USD?: string
 }
 
 export type ProductRow = {
   id: number
   slug: string
   name: string
+  color: string
   tagline: string
   features: string
   price: number
@@ -32,8 +34,6 @@ export type OrderRow = {
   unit_price: number
   quantity: number
   total: number
-  gift_wrap: number
-  gift_text: string
   name: string
   phone: string
   province: string
@@ -52,7 +52,7 @@ export type OrderRow = {
  * المخزون يتغير بالـ triggers فقط، بنفس العملية اللي تحفظ الطلب أو تعدله،
  * وشرط CHECK يلغي العملية كلها إذا الكمية راح تصير تحت الصفر.
  */
-const SCHEMA = [
+const V1 = [
   `CREATE TABLE IF NOT EXISTS watch_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS watch_products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -119,38 +119,92 @@ const SCHEMA = [
     INSERT INTO watch_outbox (order_id, name, event_id) VALUES (NEW.id, 'OrderConfirmed', NEW.ref || '-confirmed');
     UPDATE watch_orders SET confirmed_capi = 'pending' WHERE id = NEW.id;
   END`,
-  // ساعتين للبداية، مخزونهم صفر حتى ما ينباع شي قبل ما تنكتب الكمية الحقيقية
-  `INSERT INTO watch_products (slug, name, tagline, features, price, look, position)
-    SELECT * FROM (
-      SELECT 'tomi-steel', 'TOMI ستيل', 'رسمية، تنلبس وية القاط والدشداشة.',
-        'سوار معدن' || char(10) || 'عقارب وأرقام خطية' || char(10) || 'عرض التاريخ', 35000, 'dress', 0
-      UNION ALL
-      SELECT 'casio-digital', 'كاسيو رقمية', 'خفيفة وعملية، للدوام ولكل يوم.',
-        'شاشة رقمية' || char(10) || 'منبّه وساعة توقيت' || char(10) || 'إضاءة ليلية', 25000, 'digital', 1
-    ) WHERE NOT EXISTS (SELECT 1 FROM watch_settings WHERE key = 'secret')`,
   `INSERT OR IGNORE INTO watch_settings (key, value) VALUES ('secret', lower(hex(randomblob(32))))`,
 ]
 
-const readSecret = (db: D1Database) =>
-  db.prepare(`SELECT value FROM watch_settings WHERE key = 'secret'`).first<string>('value')
+// الساعات صارت ساعة وحدة بألوان: كل لون صف، إله صورته وسعره ومخزونه
+const V2 = [
+  `ALTER TABLE watch_products ADD COLUMN color TEXT NOT NULL DEFAULT ''`,
+  // الساعتين التجريبيتين من النسخة الأولى، إذا ما انلمسوا
+  `DELETE FROM watch_products WHERE slug IN ('tomi-steel', 'casio-digital') AND image_id IS NULL AND stock = 0
+    AND NOT EXISTS (SELECT 1 FROM watch_orders WHERE product_id = watch_products.id)`,
+  // المخزون صفر حتى ما ينباع شي قبل ما تنكتب الكمية الحقيقية
+  `INSERT INTO watch_products (slug, name, color, tagline, features, price, look, position)
+    SELECT column1, 'ساعة ستيل رجالية', column2, 'رسمية، تنلبس وية القاط والدشداشة.',
+      'سوار ستيل' || char(10) || 'عقارب وأرقام ذهبية' || char(10) || 'عرض التاريخ', 35000, column3, column4
+    FROM (VALUES ('silver', 'فضي', 'dress', 0), ('black', 'أسود', 'black', 1))
+    WHERE NOT EXISTS (SELECT 1 FROM watch_products)`,
+]
 
-async function init(db: D1Database): Promise<string> {
-  const found = await readSecret(db).catch(() => null) // الجداول بعدها ما موجودة
-  if (found) return found
-  await db.batch(SCHEMA.map((sql) => db.prepare(sql)))
-  return (await readSecret(db))!
+/** لا تعدل خطوة انتشرت. أي تغيير جديد ينضاف خطوة بالآخر. */
+const MIGRATIONS = [V1, V2]
+
+async function version(db: D1Database): Promise<number> {
+  try {
+    const { results } = await db.prepare(`SELECT key, value FROM watch_settings WHERE key IN ('secret', 'version')`).all<Setting>()
+    const found = results.find((r) => r.key === 'version')
+    return found ? Number(found.value) : results.length // النسخة الأولى كانت بدون رقم
+  } catch (err) {
+    if (String(err).includes('no such table')) return 0
+    throw err
+  }
 }
 
-let ready: Promise<string> | undefined
+async function migrate(db: D1Database) {
+  for (let v = await version(db); v < MIGRATIONS.length; v++) {
+    try {
+      await db.batch([
+        ...MIGRATIONS[v].map((sql) => db.prepare(sql)),
+        db.prepare(`INSERT OR REPLACE INTO watch_settings (key, value) VALUES ('version', ?)`).bind(String(v + 1)),
+      ])
+    } catch (err) {
+      if ((await version(db)) <= v) throw err // وإلا فنسخة ثانية من الـ Worker سبقتنا بنفس الخطوة
+    }
+  }
+}
 
-/** يجهز الجداول أول تشغيل، ويرجع المفتاح السري اللي توقّع بيه جلسات الأدمن. */
-export function setup(db: D1Database): Promise<string> {
-  ready ??= init(db).catch((err) => {
+let ready: Promise<void> | undefined
+
+/** يجهز الجداول أول تشغيل. */
+export function setup(db: D1Database): Promise<void> {
+  ready ??= migrate(db).catch((err) => {
     ready = undefined
     throw err
   })
   return ready
 }
+
+type Setting = { key: string; value: string }
+export type Account = { username: string; hash: string }
+export type MetaConfig = { pixel_id: string; token: string; test_code: string; iqd_per_usd: number }
+export type Settings = { secret: string; account: Account | null; content: Content; meta: MetaConfig }
+
+export const settingsQuery = (db: D1Database) => db.prepare(`SELECT key, value FROM watch_settings`)
+
+/** المحفوظ من الأدمن أول، وبعده متغيرات Cloudflare، وبعدها الافتراضي. */
+export function parseSettings(env: Env, rows: Setting[]): Settings {
+  const raw = new Map(rows.map((r) => [r.key, r.value]))
+  const json = (key: string) => JSON.parse(raw.get(key) ?? 'null')
+  const meta = json('meta') as Partial<MetaConfig> | null
+  return {
+    secret: raw.get('secret')!,
+    account: json('account'),
+    content: { ...DEFAULTS, ...json('content') },
+    meta: {
+      pixel_id: meta?.pixel_id || env.META_PIXEL_ID?.trim() || '',
+      token: meta?.token || env.META_ACCESS_TOKEN?.trim() || '',
+      test_code: meta?.test_code || env.META_TEST_EVENT_CODE?.trim() || '',
+      iqd_per_usd: meta?.iqd_per_usd || 1310,
+    },
+  }
+}
+
+export async function readSettings(env: Env): Promise<Settings> {
+  return parseSettings(env, (await settingsQuery(env.DB).all<Setting>()).results)
+}
+
+export const saveSetting = (db: D1Database, key: string, value: object) =>
+  db.prepare(`INSERT OR REPLACE INTO watch_settings (key, value) VALUES (?, ?)`).bind(key, JSON.stringify(value))
 
 /** يرجع True إذا المفتاح بعده ضمن الحد لهاي الساعة. */
 export async function allow(db: D1Database, key: string, max: number): Promise<boolean> {

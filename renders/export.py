@@ -7,5 +7,5 @@ from PIL import Image
 OUT = Path(__file__).parent.parent / "public/renders"
 OUT.mkdir(parents=True, exist_ok=True)
 for png in Path(sys.argv[1]).glob("*.png"):
-    if png.stem.partition("-")[0] in ("hero", "herowide", "product", "gift"):
+    if png.stem.partition("-")[0] in ("hero", "herowide", "product"):
         Image.open(png).convert("RGB").save(OUT / f"{png.stem}.webp", quality=82, method=6)

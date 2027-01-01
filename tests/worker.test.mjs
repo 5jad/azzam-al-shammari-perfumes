@@ -10,7 +10,7 @@ const PRICE = 35000
 const WEBP = new Uint8Array(300_000).fill(7)
 WEBP.set(Buffer.from('RIFF0000WEBP'))
 
-let mf, db, calls, metaStatus
+let mf, db, calls, metaStatus, cookie
 
 const options = (bindings) => convertV4MiniflareOptions({
   modules: true,
@@ -19,6 +19,7 @@ const options = (bindings) => convertV4MiniflareOptions({
   compatibilityDate: '2026-11-01',
   d1Databases: ['DB'],
   bindings,
+  serviceBindings: { ASSETS: () => new Response('<html><head><title>x</title><meta name="description" content=""></head><body></body></html>', { headers: { 'Content-Type': 'text/html', ETag: '"a"' } }) },
   outboundService: async (req) => {
     calls.push({ url: req.url, body: await req.json() })
     return new Response('{}', { status: metaStatus })
@@ -37,10 +38,12 @@ beforeEach(async () => {
   await call('/api/store')
   await db.batch([
     db.prepare('DELETE FROM watch_outbox'), db.prepare('DELETE FROM watch_orders'), db.prepare('DELETE FROM watch_limits'),
-    db.prepare(`DELETE FROM watch_products WHERE slug NOT IN ('tomi-steel', 'casio-digital')`),
-    db.prepare(`UPDATE watch_products SET stock = 50, price = ${PRICE}, is_active = 1`),
+    db.prepare(`DELETE FROM watch_settings WHERE key IN ('content', 'meta', 'account')`),
+    db.prepare(`DELETE FROM watch_products WHERE slug NOT IN ('silver', 'black')`),
+    db.prepare(`UPDATE watch_products SET stock = 50, price = ${PRICE}, is_active = 1, name = 'ساعة ستيل رجالية', color = iif(slug = 'black', 'أسود', 'فضي')`),
   ])
   calls.length = 0
+  cookie = ''
 })
 
 let ip = 0
@@ -51,13 +54,13 @@ const call = (path, { method = 'GET', json, body, headers = {}, on = mf } = {}) 
     headers: { Origin: ORIGIN, 'CF-Connecting-IP': `10.0.${ip >> 8}.${ip++ & 255}`, ...headers },
   })
 const payload = (over = {}) => ({
-  ref: randomUUID(), product_id: 'tomi-steel', quantity: 1, expected_total: PRICE * (over.quantity ?? 1),
-  gift_wrap: true, gift_text: 'ألف مبروك', name: 'علي حسن كريم', phone: '٠٧٧٠ ١٢٣ ٤٥٦٧', province: 'wasit',
+  ref: randomUUID(), product_id: 'silver', quantity: 1, expected_total: PRICE * (over.quantity ?? 1),
+  name: 'علي حسن كريم', phone: '٠٧٧٠ ١٢٣ ٤٥٦٧', province: 'wasit',
   address: 'الكوت، الهورة', source_url: `${ORIGIN}/?fbclid=AbC`, fbp: 'fb.1.1.2', fbc: 'fb.1.1.AbC', ...over,
 })
 const buy = (over, headers) => call('/api/orders', { method: 'POST', json: payload(over), headers })
-const stock = (slug = 'tomi-steel') => db.prepare('SELECT stock FROM watch_products WHERE slug = ?').bind(slug).first('stock')
-const setStock = (n) => db.prepare(`UPDATE watch_products SET stock = ? WHERE slug = 'tomi-steel'`).bind(n).run()
+const stock = (slug = 'silver') => db.prepare('SELECT stock FROM watch_products WHERE slug = ?').bind(slug).first('stock')
+const setStock = (n) => db.prepare(`UPDATE watch_products SET stock = ? WHERE slug = 'silver'`).bind(n).run()
 const orders = async () => (await db.prepare('SELECT * FROM watch_orders ORDER BY id').all()).results
 async function until(check) {
   for (let i = 0; i < 100; i++) {
@@ -66,7 +69,6 @@ async function until(check) {
   }
   assert.fail('timeout')
 }
-let cookie
 async function admin(path, opts = {}) {
   if (!cookie) {
     const res = await call('/api/admin/login', { method: 'POST', json: { password: PASSWORD } })
@@ -76,7 +78,7 @@ async function admin(path, opts = {}) {
 }
 const form = (data, image) => {
   const f = new FormData()
-  f.set('data', JSON.stringify({ name: 'ساعة جديدة', tagline: '', features: 'سطر\n\n سطرين ', price: 30000, stock: 4, position: 5, ...data }))
+  f.set('data', JSON.stringify({ name: 'ساعة جديدة', color: 'أزرق', tagline: '', features: 'سطر\n\n سطرين ', price: 30000, stock: 4, position: 5, ...data }))
   if (image) f.set('image', new Blob([image]))
   // نحوله bytes حتى يمر من نسخة undici مال miniflare
   const raw = new globalThis.Response(f)
@@ -86,7 +88,7 @@ const form = (data, image) => {
 test('أول تشغيل: ساعتين بمخزون صفر، والتشغيل الثاني ما يكررهم', async () => {
   const fresh = new Miniflare(options({}))
   const results = await Promise.all([1, 2, 3].map(() => call('/api/store', { on: fresh }).then((r) => r.json())))
-  for (const r of results) assert.deepEqual(r.products.map((p) => [p.id, p.available]), [['tomi-steel', false], ['casio-digital', false]])
+  for (const r of results) assert.deepEqual(r.products.map((p) => [p.id, p.available]), [['silver', false], ['black', false]])
   assert.equal((await call('/api/admin/products', { on: fresh })).status, 503)
   await fresh.dispose()
 })
@@ -94,7 +96,7 @@ test('أول تشغيل: ساعتين بمخزون صفر، والتشغيل ا�
 test('الكمية ما تطلع للزبون', async () => {
   await setStock(7)
   const body = await (await call('/api/store')).json()
-  assert.deepEqual(Object.keys(body.products[0]).sort(), ['available', 'features', 'id', 'image', 'look', 'name', 'price', 'tagline'])
+  assert.deepEqual(Object.keys(body.products[0]).sort(), ['available', 'color', 'features', 'id', 'image', 'look', 'name', 'price', 'tagline'])
   assert.equal(body.products[0].available, true)
   assert.equal(body.pixel_id, '123')
   assert.ok(!JSON.stringify(body).includes('secret-token'))
@@ -195,7 +197,7 @@ test('ميتا عطلت: الطلب محفوظ، والـ cron يعيد الإر
 })
 
 test('أحداث التصفح', async () => {
-  const event = { name: 'ViewContent', event_id: randomUUID(), product_id: 'tomi-steel', source_url: `${ORIGIN}/` }
+  const event = { name: 'ViewContent', event_id: randomUUID(), product_id: 'silver', source_url: `${ORIGIN}/` }
   assert.equal((await call('/api/events', { method: 'POST', json: event })).status, 204)
   await until(() => calls.length === 1)
   assert.equal(calls[0].body.data[0].event_id, event.event_id)
@@ -211,7 +213,7 @@ test('حد الطلبات لكل IP', async () => {
 })
 
 test('الأدمن مقفول بدون تسجيل دخول', async () => {
-  for (const [path, method] of [['products', 'GET'], ['orders', 'GET'], ['products', 'POST'], ['orders/1', 'POST'], ['products/1', 'DELETE']]) {
+  for (const [path, method] of [['products', 'GET'], ['orders', 'GET'], ['products', 'POST'], ['orders/1', 'POST'], ['products/1', 'DELETE'], ['settings', 'GET'], ['content', 'POST'], ['meta', 'POST'], ['account', 'POST']]) {
     assert.equal((await call(`/api/admin/${path}`, { method })).status, 401, path)
   }
   const forged = `__Host-watch_admin=${Date.now() + 1e9}.${'0'.repeat(64)}`
@@ -286,4 +288,90 @@ test('البحث بالطلبات', async () => {
   assert.deepEqual(await find({ q: String(number) }).then((r) => r.includes('علي حسن كريم')), true)
   assert.deepEqual(await find({ status: 'cancelled' }), [])
   assert.equal((await find({})).length, 2)
+})
+
+test('الترقية من النسخة الأولى: الساعات التجريبية تتبدل، واللي بيها طلب يبقى', async () => {
+  const old = new Miniflare(options(KEYS))
+  const d = await old.getD1Database('DB')
+  // نفس شكل القاعدة المنشورة قبل: مفتاح بدون رقم نسخة، وجدول بدون عمود اللون
+  await d.batch([
+    `CREATE TABLE watch_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+    `INSERT INTO watch_settings VALUES ('secret', 'abc')`,
+    `CREATE TABLE watch_products (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+      tagline TEXT NOT NULL DEFAULT '', features TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL CHECK (price > 0), image_id TEXT,
+      look TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0), is_active INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE watch_orders (id INTEGER PRIMARY KEY, product_id INTEGER)`,
+    `INSERT INTO watch_products (slug, name, price) VALUES ('tomi-steel', 'TOMI', 35000), ('casio-digital', 'كاسيو', 25000)`,
+  ].map((s) => d.prepare(s)))
+  const all = await Promise.all([1, 2, 3].map(() => call('/api/store', { on: old }).then((r) => r.json())))
+  for (const s of all) assert.deepEqual(s.products.map((p) => `${p.id} ${p.color}`), ['silver فضي', 'black أسود'])
+  assert.deepEqual((await d.prepare(`SELECT key, value FROM watch_settings ORDER BY key`).all()).results, [{ key: 'secret', value: 'abc' }, { key: 'version', value: '2' }])
+  await old.dispose()
+})
+
+test('حساب الأدمن: تغيير اليوزر والرمز يطلّع الأجهزة القديمة', async () => {
+  const change = (json) => admin('account', { method: 'POST', json })
+  assert.equal((await change({ current: 'غلط', username: 'boss_1', password: 'new-pass-99' })).status, 403)
+  assert.equal((await change({ current: PASSWORD, username: 'boss_1', password: 'short' })).status, 422)
+  assert.equal((await change({ current: PASSWORD, username: 'Boss_1 ', password: 'new-pass-99' })).status, 200)
+  assert.equal((await admin('orders')).status, 401, 'الجلسة القديمة انتهت')
+  const login = async (username, password) => (await call('/api/admin/login', { method: 'POST', json: { username, password } })).status
+  assert.equal(await login('BOSS_1', 'new-pass-99'), 200)
+  assert.equal(await login('boss_1', 'new-pass-98'), 403)
+  assert.equal(await login('other', 'new-pass-99'), 403)
+  assert.equal(await login('', PASSWORD), 200, 'باب الطوارئ من Cloudflare')
+  assert.ok(!(await db.prepare(`SELECT value FROM watch_settings WHERE key = 'account'`).first('value')).includes('new-pass'))
+})
+
+const save = async (content, image) => {
+  const f = await form({}, image)
+  const g = new FormData()
+  g.set('data', JSON.stringify(content))
+  if (image) g.set('image', new Blob([image]))
+  const raw = new globalThis.Response(g)
+  return admin('content', { ...f, body: await raw.arrayBuffer(), headers: { 'Content-Type': raw.headers.get('Content-Type') } })
+}
+
+test('تعديل المحتوى يطلع بالصفحة نفسها، بدون ثغرة HTML', async () => {
+  const { content } = await (await admin('settings')).json()
+  const next = { ...content, hero_title: 'عنوان </script><b>', page_title: 'صفحتي <x>', whatsapp: '07701234567', instagram: 'https://www.instagram.com/azam_sa3at/?hl=ar', perks: [['توصيل', 'سريع']] }
+  assert.equal((await save(next, WEBP)).status, 200)
+  const res = await call('/', { headers: { 'If-None-Match': '"a"' } })
+  const html = await res.text()
+  assert.equal(res.headers.get('etag'), null)
+  assert.ok(html.includes('<title>صفحتي &lt;x&gt;</title>'))
+  const json = html.match(/window\.__STORE__=(.*?)<\/script>/)[1]
+  const store = JSON.parse(json)
+  assert.equal(store.content.hero_title, next.hero_title)
+  assert.equal(store.content.whatsapp, '9647701234567')
+  assert.equal(store.content.instagram, 'azam_sa3at')
+  assert.deepEqual(store.content.perks, [['توصيل', 'سريع']])
+  const image = `/media/${store.content.hero_image}`
+  assert.equal((await call(image)).status, 200)
+  assert.equal((await save({ ...store.content, hero_image: '' })).status, 200)
+  assert.equal((await call(image)).status, 404, 'الصورة القديمة انحذفت')
+  for (const bad of [{ hero_title: '' }, { color: '#ffffff' }, { color: 'red' }, { delivery_fee: -1 }, { faq: [['سؤال', '']] }, { perks: 'x' }, { whatsapp: '123' }]) {
+    assert.equal((await save({ ...content, ...bad })).status, 422, JSON.stringify(bad))
+  }
+})
+
+test('أجرة التوصيل من الأدمن تدخل بالمجموع', async () => {
+  const { content } = await (await admin('settings')).json()
+  assert.equal((await save({ ...content, delivery_fee: 5000 })).status, 200)
+  assert.deepEqual(await (await buy()).json(), { code: 'price_changed' })
+  assert.equal((await (await buy({ expected_total: PRICE + 5000 })).json()).total, PRICE + 5000)
+  assert.equal((await orders())[0].product_name, 'ساعة ستيل رجالية، فضي')
+})
+
+test('ربط ميتا من الأدمن، والتوكن ما يرجع أبداً', async () => {
+  const post = (json) => admin('meta', { method: 'POST', json })
+  assert.equal((await post({ pixel_id: 'abc', iqd_per_usd: 1400 })).status, 422)
+  assert.equal((await post({ pixel_id: '999', token: 'NEWTOKEN', test_code: 'TEST1', iqd_per_usd: 1400 })).status, 200)
+  assert.equal((await post({ pixel_id: '999', token: '', test_code: 'TEST2', iqd_per_usd: 1400 })).status, 200)
+  const body = await (await admin('settings')).text()
+  assert.ok(!body.includes('NEWTOKEN') && body.includes('"has_token":true'))
+  await buy()
+  await until(() => calls.length === 1)
+  assert.match(calls[0].url, /\/999\/events$/)
+  assert.deepEqual([calls[0].body.access_token, calls[0].body.test_event_code, calls[0].body.data[0].custom_data.value], ['NEWTOKEN', 'TEST2', 25])
 })

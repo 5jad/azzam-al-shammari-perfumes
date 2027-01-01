@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
-import { shop } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { api, ApiError, type AdminProduct } from './api'
+import { api, ApiError, type AdminProduct, type AdminSettings } from './api'
+import { ContentEditor } from './Content'
 import { Orders } from './Orders'
 import { Products } from './Products'
+import { SettingsPage } from './Settings'
 
+const TABS = [['orders', 'الطلبات'], ['products', 'الساعات'], ['content', 'المحتوى'], ['settings', 'الإعدادات']] as const
+type Tab = (typeof TABS)[number][0]
 type Gate = 'loading' | 'login' | 'no_password' | 'error' | 'in'
 
 export default function Admin() {
   const [gate, setGate] = useState<Gate>('loading')
   const [products, setProducts] = useState<AdminProduct[]>([])
-  const [tab, setTab] = useState<'orders' | 'products'>('orders')
+  const [tab, setTab] = useState<Tab>('orders')
+  const [settings, setSettings] = useState<AdminSettings | null>(null)
 
   /** أي خطأ من السيرفر يمر من هنا: انتهاء الجلسة يرجع لصفحة الدخول. */
   const onError = useCallback((err: unknown) => {
@@ -22,9 +26,11 @@ export default function Admin() {
 
   const load = useCallback(
     () =>
-      api<AdminProduct[]>('products').then(
-        (list) => {
+      Promise.all([api<AdminProduct[]>('products'), api<AdminSettings>('settings')]).then(
+        ([list, current]) => {
           setProducts(list)
+          setSettings(current)
+          document.title = `إدارة ${current.content.shop_name}`
           setGate('in')
         },
         (err) => {
@@ -35,7 +41,7 @@ export default function Admin() {
     [],
   )
   useEffect(() => {
-    document.title = `إدارة ${shop.name}`
+    document.title = 'إدارة المتجر'
     void load()
   }, [load])
 
@@ -43,7 +49,7 @@ export default function Admin() {
   if (gate === 'login') return <Login onDone={load} />
   if (gate === 'no_password') {
     return (
-      <Notice title="بعدها كلمة المرور ما محددة">
+      <Notice title="بعده حساب الأدمن ما مسوّى">
         من Cloudflare افتح مشروع الموقع، بعدها Settings ثم Variables and Secrets، وضيف Secret باسم{' '}
         <code dir="ltr">ADMIN_PASSWORD</code> من 10 أحرف أو أكثر. بعدها حدّث هاي الصفحة.
       </Notice>
@@ -66,14 +72,14 @@ export default function Admin() {
             <button type="button" onClick={logout} className="h-11 px-3 underline underline-offset-4">خروج</button>
           </div>
         </div>
-        <nav aria-label="أقسام الإدارة" className="mx-auto flex max-w-4xl gap-2 px-5">
-          {([['orders', 'الطلبات'], ['products', 'الساعات']] as const).map(([id, label]) => (
+        <nav aria-label="أقسام الإدارة" className="mx-auto flex max-w-4xl px-2 sm:px-5">
+          {TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={cn('h-12 rounded-t-sm px-6 font-semibold', tab === id && 'bg-background text-foreground')}
+              className={cn('h-12 grow rounded-t-sm px-2 font-semibold sm:grow-0 sm:px-6', tab === id && 'bg-background text-foreground')}
             >
               {label}
             </button>
@@ -81,7 +87,10 @@ export default function Admin() {
         </nav>
       </header>
       <main className="mx-auto max-w-4xl px-5 pt-8 pb-24">
-        {tab === 'orders' ? <Orders onError={onError} onStock={load} /> : <Products products={products} reload={load} onError={onError} />}
+        {tab === 'orders' && <Orders onError={onError} onStock={load} />}
+        {tab === 'products' && <Products products={products} reload={load} onError={onError} />}
+        {tab === 'content' && <ContentEditor content={settings!.content} reload={load} onError={onError} />}
+        {tab === 'settings' && <SettingsPage settings={settings!} reload={load} onError={onError} />}
       </main>
     </>
   )
@@ -97,6 +106,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 }
 
 function Login({ onDone }: { onDone: () => Promise<void> }) {
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -107,7 +117,7 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
     setBusy(true)
     setError('')
     try {
-      await api('login', 'POST', { password })
+      await api('login', 'POST', { username, password })
       await onDone()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'صار خلل. جرّب مرة ثانية.')
@@ -119,7 +129,10 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
     <main className="mx-auto max-w-sm px-6 py-24">
       <h1 className="text-3xl leading-normal">إدارة المتجر</h1>
       <form onSubmit={submit} className="mt-8 space-y-6">
-        <Field id="password" label="كلمة المرور" error={error}>
+        <Field id="username" label="اليوزر">
+          <Input id="username" dir="ltr" autoComplete="username" autoCapitalize="none" autoCorrect="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+        <Field id="password" label="الرمز" error={error}>
           <Input id="password" type="password" dir="ltr" autoComplete="current-password" required aria-invalid={!!error} aria-describedby={error ? 'password-error' : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Button className="w-full" disabled={busy}>{busy ? 'دا ندخلك…' : 'دخول'}</Button>

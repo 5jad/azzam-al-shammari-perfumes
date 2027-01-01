@@ -1,8 +1,10 @@
 import { FIELDS as CONTENT, type Content } from '@shared/content'
+import type { Status } from '@shared/statuses'
 
 export type AdminSettings = {
   content: Content
   meta: { pixel_id: string; test_code: string; iqd_per_usd: number; has_token: boolean }
+  sheet: { url: string; key: string; pending: number }
   username: string
 }
 
@@ -38,15 +40,6 @@ export type AdminOrder = {
   created_at: number
 }
 
-export const STATUSES = {
-  new: 'جديد',
-  confirmed: 'مؤكد',
-  shipped: 'بالتوصيل',
-  delivered: 'واصل',
-  cancelled: 'ملغي',
-} as const
-export type Status = keyof typeof STATUSES
-
 const FIELDS: Record<string, string> = {
   name: 'الاسم قصير أو طويل زيادة.',
   tagline: 'الوصف القصير أطول من 120 حرف.',
@@ -58,6 +51,7 @@ const FIELDS: Record<string, string> = {
   color_name: 'اسم اللون أطول من 30 حرف.',
   pixel_id: 'رقم البكسل أرقام بس.',
   token: 'التوكن طويل زيادة. تأكد نسخته صحيح.',
+  sheet_url: 'الرابط مو صحيح. لازم يبدي بـ script.google.com وينتهي بـ /exec.',
   iqd_per_usd: 'اكتب سعر الصرف رقم، مثل 1310.',
   username: 'اليوزر من 3 إلى 40: حروف إنكليزية وأرقام و _ بس.',
   password: 'الرمز الجديد لازم 8 أحرف أو أكثر.',
@@ -82,6 +76,9 @@ function message(code: string, body: { field?: string; left?: number }) {
   if (code === 'not_enough') return `الكمية ما تكفي، المتوفر ${body.left} بس.`
   if (code === 'has_orders') return 'هاي الساعة عليها طلبات فما تنحذف. شيل علامة "تظهر بالموقع" بدل الحذف.'
   if (code === 'wrong') return 'اليوزر أو الرمز غلط.'
+  if (code === 'sheet_access') return 'كوكل ما سمح بالدخول. سوّي النشر من جديد، واختار Anyone بخانة Who has access.'
+  if (code === 'sheet_key') return 'الكود اللي بالشيت قديم. انسخه من هنا مرة ثانية، وسوّي New deployment.'
+  if (code === 'sheet_error') return 'الشيت ما رد. تأكد الكود ملصوق كامل ومنشور، وجرّب مرة ثانية.'
   if (code === 'too_many') return 'محاولات هواية. جرّب بعد ساعة.'
   if (code === 'login') return 'انتهت الجلسة. سجّل دخول مرة ثانية.'
   return 'صار خلل بالسيرفر. جرّب بعد دقيقة.'

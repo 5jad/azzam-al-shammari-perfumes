@@ -136,8 +136,19 @@ const V2 = [
     WHERE NOT EXISTS (SELECT 1 FROM watch_products)`,
 ]
 
+// الحالات صارت ثلاثة بس، والطلبات تنرسل لـ Google Sheets. rev يزيد وية كل تعديل، وsheet_rev آخر نسخة وصلت للشيت
+const V3 = [
+  `UPDATE watch_orders SET status = 'confirmed' WHERE status IN ('shipped', 'delivered')`,
+  `ALTER TABLE watch_orders ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`,
+  `ALTER TABLE watch_orders ADD COLUMN sheet_rev INTEGER NOT NULL DEFAULT 0`,
+  `CREATE INDEX watch_orders_sheet ON watch_orders (id) WHERE sheet_rev <> rev`,
+  `CREATE TRIGGER watch_order_rev AFTER UPDATE OF status, quantity, total, name, phone, province, address ON watch_orders BEGIN
+    UPDATE watch_orders SET rev = rev + 1 WHERE id = NEW.id;
+  END`,
+]
+
 /** لا تعدل خطوة انتشرت. أي تغيير جديد ينضاف خطوة بالآخر. */
-const MIGRATIONS = [V1, V2]
+const MIGRATIONS = [V1, V2, V3]
 
 async function version(db: D1Database): Promise<number> {
   try {
@@ -177,7 +188,7 @@ export function setup(db: D1Database): Promise<void> {
 type Setting = { key: string; value: string }
 export type Account = { username: string; hash: string }
 export type MetaConfig = { pixel_id: string; token: string; test_code: string; iqd_per_usd: number }
-export type Settings = { secret: string; account: Account | null; content: Content; meta: MetaConfig }
+export type Settings = { secret: string; account: Account | null; content: Content; meta: MetaConfig; sheet_url: string }
 
 export const settingsQuery = (db: D1Database) => db.prepare(`SELECT key, value FROM watch_settings`)
 
@@ -196,6 +207,7 @@ export function parseSettings(env: Env, rows: Setting[]): Settings {
       test_code: meta?.test_code || env.META_TEST_EVENT_CODE?.trim() || '',
       iqd_per_usd: meta?.iqd_per_usd || 1310,
     },
+    sheet_url: json('sheet')?.url ?? '',
   }
 }
 

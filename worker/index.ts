@@ -3,6 +3,7 @@ import { admin } from './admin'
 import { allow, parseSettings, readSettings, settingsQuery, setup, type Env, type OrderRow, type ProductRow, type Settings } from './db'
 import { int, Invalid, network, phone, province, text, tracking, uuid, type Body } from './input'
 import { enabled, orderData, sendBrowse, sendDue } from './meta'
+import { syncSheet } from './sheet'
 
 const app = new Hono<{ Bindings: Env; Variables: { settings: Settings } }>()
 
@@ -83,7 +84,7 @@ app.get('/api/store', async (c) => c.json(await storefront(c.env)))
 
 app.post('/api/orders', async (c) => {
   const db = c.env.DB
-  const { content, meta } = c.get('settings')
+  const { content, meta, secret, sheet_url } = c.get('settings')
   // إذا عداد المحاولات عطل، الطلب أهم منه
   const allowed = await allow(db, `order:${network(c.req.raw)}`, 20).catch(() => true)
   if (!allowed) return c.json({ code: 'too_many' }, 429)
@@ -120,7 +121,7 @@ app.post('/api/orders', async (c) => {
     if (!p || p.stock === 0) return c.json({ code: 'sold_out' }, 409)
     return c.json({ code: p.stock < quantity ? 'not_enough' : 'price_changed' }, 409)
   }
-  c.executionCtx.waitUntil(sendDue(db, meta))
+  c.executionCtx.waitUntil(Promise.allSettled([sendDue(db, meta), syncSheet(db, sheet_url, secret)]))
   return c.json({ number: saved.id, total: saved.total, event_id: saved.ref, pixel: orderData(meta, saved) })
 })
 
@@ -158,7 +159,9 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await setup(env.DB)
-    await sendDue(env.DB, (await readSettings(env)).meta)
+    const { meta, secret, sheet_url } = await readSettings(env)
+    // عطل بواحد منهم ما يوقف الثاني
+    await Promise.allSettled([sendDue(env.DB, meta), syncSheet(env.DB, sheet_url, secret)])
     await env.DB.prepare(`DELETE FROM watch_limits WHERE hour < ?`).bind(Math.floor(Date.now() / 3_600_000)).run()
   },
 } satisfies ExportedHandler<Env>

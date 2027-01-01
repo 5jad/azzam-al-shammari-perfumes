@@ -10,7 +10,7 @@ const PRICE = 35000
 const WEBP = new Uint8Array(300_000).fill(7)
 WEBP.set(Buffer.from('RIFF0000WEBP'))
 
-let mf, db, calls, metaStatus, cookie
+let mf, db, calls, metaStatus, cookie, sheetReply
 
 const options = (bindings) => convertV4MiniflareOptions({
   modules: true,
@@ -22,6 +22,7 @@ const options = (bindings) => convertV4MiniflareOptions({
   serviceBindings: { ASSETS: () => new Response('<html><head><title>x</title><meta name="description" content=""></head><body></body></html>', { headers: { 'Content-Type': 'text/html', ETag: '"a"' } }) },
   outboundService: async (req) => {
     calls.push({ url: req.url, body: await req.json() })
+    if (req.url.startsWith('https://script.google.com')) return sheetReply(calls.at(-1).body)
     return new Response('{}', { status: metaStatus })
   },
 })
@@ -35,10 +36,11 @@ before(async () => {
 after(() => mf.dispose())
 beforeEach(async () => {
   metaStatus = 200
+  sheetReply = () => new Response('{"ok":true}')
   await call('/api/store')
   await db.batch([
     db.prepare('DELETE FROM watch_outbox'), db.prepare('DELETE FROM watch_orders'), db.prepare('DELETE FROM watch_limits'),
-    db.prepare(`DELETE FROM watch_settings WHERE key IN ('content', 'meta', 'account')`),
+    db.prepare(`DELETE FROM watch_settings WHERE key IN ('content', 'meta', 'account', 'sheet')`),
     db.prepare(`DELETE FROM watch_products WHERE slug NOT IN ('silver', 'black')`),
     db.prepare(`UPDATE watch_products SET stock = 50, price = ${PRICE}, is_active = 1, name = 'ساعة ستيل رجالية', color = iif(slug = 'black', 'أسود', 'فضي')`),
   ])
@@ -213,7 +215,7 @@ test('حد الطلبات لكل IP', async () => {
 })
 
 test('الأدمن مقفول بدون تسجيل دخول', async () => {
-  for (const [path, method] of [['products', 'GET'], ['orders', 'GET'], ['products', 'POST'], ['orders/1', 'POST'], ['products/1', 'DELETE'], ['settings', 'GET'], ['content', 'POST'], ['meta', 'POST'], ['account', 'POST']]) {
+  for (const [path, method] of [['products', 'GET'], ['orders', 'GET'], ['products', 'POST'], ['orders/1', 'POST'], ['products/1', 'DELETE'], ['settings', 'GET'], ['content', 'POST'], ['meta', 'POST'], ['sheet', 'POST'], ['account', 'POST']]) {
     assert.equal((await call(`/api/admin/${path}`, { method })).status, 401, path)
   }
   const forged = `__Host-watch_admin=${Date.now() + 1e9}.${'0'.repeat(64)}`
@@ -300,12 +302,12 @@ test('الترقية من النسخة الأولى: الساعات التجري
     `CREATE TABLE watch_products (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
       tagline TEXT NOT NULL DEFAULT '', features TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL CHECK (price > 0), image_id TEXT,
       look TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0), is_active INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)`,
-    `CREATE TABLE watch_orders (id INTEGER PRIMARY KEY, product_id INTEGER)`,
+    `CREATE TABLE watch_orders (id INTEGER PRIMARY KEY, product_id INTEGER, status TEXT, quantity INTEGER, total INTEGER, name TEXT, phone TEXT, province TEXT, address TEXT)`,
     `INSERT INTO watch_products (slug, name, price) VALUES ('tomi-steel', 'TOMI', 35000), ('casio-digital', 'كاسيو', 25000)`,
   ].map((s) => d.prepare(s)))
   const all = await Promise.all([1, 2, 3].map(() => call('/api/store', { on: old }).then((r) => r.json())))
   for (const s of all) assert.deepEqual(s.products.map((p) => `${p.id} ${p.color}`), ['silver فضي', 'black أسود'])
-  assert.deepEqual((await d.prepare(`SELECT key, value FROM watch_settings ORDER BY key`).all()).results, [{ key: 'secret', value: 'abc' }, { key: 'version', value: '2' }])
+  assert.deepEqual((await d.prepare(`SELECT key, value FROM watch_settings ORDER BY key`).all()).results, [{ key: 'secret', value: 'abc' }, { key: 'version', value: '3' }])
   await old.dispose()
 })
 
@@ -334,7 +336,7 @@ const save = async (content, image) => {
 
 test('تعديل المحتوى يطلع بالصفحة نفسها، بدون ثغرة HTML', async () => {
   const { content } = await (await admin('settings')).json()
-  const next = { ...content, hero_title: 'عنوان </script><b>', page_title: 'صفحتي <x>', whatsapp: '07701234567', instagram: 'https://www.instagram.com/azam_sa3at/?hl=ar', perks: [['توصيل', 'سريع']] }
+  const next = { ...content, hero_title: 'عنوان </script><b>', page_title: 'صفحتي <x>', instagram: 'https://www.instagram.com/azam_sa3at/?hl=ar', perks: [['توصيل', 'سريع']] }
   assert.equal((await save(next, WEBP)).status, 200)
   const res = await call('/', { headers: { 'If-None-Match': '"a"' } })
   const html = await res.text()
@@ -343,14 +345,13 @@ test('تعديل المحتوى يطلع بالصفحة نفسها، بدون ث
   const json = html.match(/window\.__STORE__=(.*?)<\/script>/)[1]
   const store = JSON.parse(json)
   assert.equal(store.content.hero_title, next.hero_title)
-  assert.equal(store.content.whatsapp, '9647701234567')
   assert.equal(store.content.instagram, 'azam_sa3at')
   assert.deepEqual(store.content.perks, [['توصيل', 'سريع']])
   const image = `/media/${store.content.hero_image}`
   assert.equal((await call(image)).status, 200)
   assert.equal((await save({ ...store.content, hero_image: '' })).status, 200)
   assert.equal((await call(image)).status, 404, 'الصورة القديمة انحذفت')
-  for (const bad of [{ hero_title: '' }, { color: '#ffffff' }, { color: 'red' }, { delivery_fee: -1 }, { faq: [['سؤال', '']] }, { perks: 'x' }, { whatsapp: '123' }]) {
+  for (const bad of [{ hero_title: '' }, { color: '#ffffff' }, { color: 'red' }, { delivery_fee: -1 }, { faq: [['سؤال', '']] }, { perks: 'x' }]) {
     assert.equal((await save({ ...content, ...bad })).status, 422, JSON.stringify(bad))
   }
 })
@@ -374,4 +375,63 @@ test('ربط ميتا من الأدمن، والتوكن ما يرجع أبدا�
   await until(() => calls.length === 1)
   assert.match(calls[0].url, /\/999\/events$/)
   assert.deepEqual([calls[0].body.access_token, calls[0].body.test_event_code, calls[0].body.data[0].custom_data.value], ['NEWTOKEN', 'TEST2', 25])
+})
+
+const SHEET = 'https://script.google.com/macros/s/AKfy-c_1/exec'
+const sheetCalls = () => calls.filter((c) => c.url === SHEET && c.body.orders.length).map((c) => c.body.orders)
+const connect = (url = SHEET) => admin('sheet', { method: 'POST', json: { url } })
+const pending = async () => (await (await admin('settings')).json()).sheet.pending
+
+test('الشيت: الطلبات القديمة والجديدة والتعديلات توصل', async () => {
+  await buy({ name: 'طلب قديم' })
+  assert.equal((await connect()).status, 200)
+  await until(() => sheetCalls().length === 1)
+  await until(async () => (await pending()) === 0)
+  await buy()
+  await until(() => sheetCalls().length === 2)
+  const [, second] = await orders()
+  assert.deepEqual(sheetCalls()[1], [{
+    id: second.id, time: second.created_at * 1000, status: 'جديد', name: 'علي حسن كريم', phone: '07701234567',
+    province: 'واسط', address: 'الكوت، الهورة', watch: 'ساعة ستيل رجالية، فضي', quantity: 1, total: PRICE,
+  }])
+  await until(async () => (await pending()) === 0)
+  await admin(`orders/${second.id}`, { method: 'POST', json: { status: 'confirmed' } })
+  await until(() => sheetCalls().length === 3)
+  assert.deepEqual(sheetCalls()[2].map((o) => [o.id, o.status]), [[second.id, 'مؤكد']])
+  assert.equal((await admin(`orders/${second.id}`, { method: 'POST', json: { status: 'shipped' } })).status, 422)
+})
+
+test('الشيت: العطل ما يضيع الطلب، والـ cron يعيده', async () => {
+  await connect()
+  sheetReply = () => new Response('<html>', { status: 500 })
+  assert.equal((await buy()).status, 200)
+  await until(() => sheetCalls().length === 1)
+  assert.equal(await pending(), 1)
+  sheetReply = () => new Response('{"ok":true}')
+  await (await mf.getWorker()).scheduled({ cron: '*/5 * * * *' })
+  await until(async () => (await pending()) === 0)
+})
+
+test('الشيت: تعديل بنص الإرسال ينرسل مرة ثانية', async () => {
+  await connect()
+  let release
+  sheetReply = () => new Promise((done) => { release = () => done(new Response('{"ok":true}')) })
+  await buy()
+  await until(() => release)
+  sheetReply = () => new Response('<html>', { status: 500 })
+  await admin(`orders/${(await orders())[0].id}`, { method: 'POST', json: { status: 'cancelled' } })
+  release()
+  await new Promise((r) => setTimeout(r, 150))
+  assert.equal(await pending(), 1)
+})
+
+test('الشيت: رابط غلط أو نشر ناقص ما ينحفظ', async () => {
+  for (const url of ['https://evil.test/macros/s/x/exec', 'https://script.google.com.evil.test/macros/s/x/exec', `${SHEET}?x=1`, 'http://script.google.com/macros/s/x/exec']) {
+    assert.equal((await connect(url)).status, 422, url)
+  }
+  for (const [body, code] of [['<html>login', 'sheet_access'], ['{"ok":false,"error":"key"}', 'sheet_key'], ['{"ok":false,"error":"x"}', 'sheet_error']]) {
+    sheetReply = () => new Response(body)
+    assert.deepEqual(await (await connect()).json(), { code })
+  }
+  assert.equal((await (await admin('settings')).json()).sheet.url, '')
 })

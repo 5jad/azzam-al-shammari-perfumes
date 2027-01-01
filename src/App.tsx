@@ -3,7 +3,7 @@ import { OrderForm } from '@/components/OrderForm'
 import { Accordion } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import {
-  applyTheme, fetchStore, fullName, initialContent, initialStore, instagramLink, pickInitial, price, productImage, render, whatsappLink, type Product, type Store,
+  applyTheme, fetchStore, fullName, initialContent, initialStore, instagramLink, pickInitial, price, productImage, render, type Product, type Store,
 } from '@/lib/store'
 import { initPixel, trackBrowse } from '@/lib/tracking'
 import { cn } from '@/lib/utils'
@@ -49,7 +49,6 @@ export default function App() {
   const product = products?.find((p) => p.id === productId)
   const canOrder = !!products?.some((p) => p.available)
   const prices = products?.filter((p) => p.available).map((p) => p.price) ?? []
-  const contact = (text: string) => whatsappLink(content, text) ?? instagramLink(content)
 
   // الشريط السفلي يطلع بعد ما يعبر قسم الساعة، ويختفي بقسم الطلب
   useEffect(() => {
@@ -70,11 +69,8 @@ export default function App() {
       </a>
 
       <header className="absolute inset-x-0 top-0 z-10 bg-linear-to-b from-hero via-hero/80 to-transparent pb-8 text-primary-foreground">
-        <div className={cn(container, 'flex h-20 items-center justify-between gap-4')}>
+        <div className={cn(container, 'flex h-20 items-center')}>
           <span className="font-display text-xl font-semibold lg:text-2xl">{content.shop_name}</span>
-          <a href={contact('مرحبا، عندي سؤال عن الساعات')} className="flex h-11 min-w-11 shrink-0 items-center rounded-sm border border-primary-foreground/60 bg-hero px-5 text-sm font-medium hover:bg-primary-foreground hover:text-primary">
-            {content.contact_button}
-          </a>
         </div>
       </header>
 
@@ -126,7 +122,6 @@ export default function App() {
             {products && !canOrder ? (
               <div className="mt-8 border-s border-brass ps-6">
                 <p className="text-lg leading-9 whitespace-pre-line">{content.no_stock}</p>
-                <Button asChild variant="outline" className="mt-4"><a href={contact('مرحبا، شوكت تتوفر الساعات؟')}>{content.contact_button}</a></Button>
               </div>
             ) : (
               <>

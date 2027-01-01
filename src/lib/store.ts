@@ -44,8 +44,6 @@ export function pickInitial(products: Product[]) {
 }
 
 export const instagramLink = (content: Content) => `https://www.instagram.com/${content.instagram}`
-export const whatsappLink = (content: Content, text: string) =>
-  content.whatsapp ? `https://wa.me/${content.whatsapp}?text=${encodeURIComponent(text)}` : null
 
 export function applyTheme(color: string) {
   const { style } = document.documentElement

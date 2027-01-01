@@ -8,7 +8,7 @@ type Base = { key: string; label: string; hint?: string }
 export type Field = Base &
   (
     | { type: 'text' | 'long'; max: number; required?: boolean; value: string }
-    | { type: 'phone' | 'instagram' | 'color' | 'image'; value: string }
+    | { type: 'instagram' | 'color' | 'image'; value: string }
     | { type: 'number'; max: number; value: number }
     | { type: 'pairs'; max: number; names: Pair; value: Pair[] }
   )
@@ -45,7 +45,7 @@ export const GROUPS = [
       text('color_label', 'الكلام فوق الألوان', 'اللون', 30),
       text('order_button', 'زر الطلب', 'اطلبها هسه', 30),
       text('sold_out', 'كلام الزر إذا نفدت', 'نفدت حالياً', 30),
-      long('no_stock', 'الكلام إذا كل الساعات نفدت', 'كل الساعات نفدت حالياً. راسلنا ونبلغك أول ما توصل.', 200),
+      long('no_stock', 'الكلام إذا كل الساعات نفدت', 'كل الساعات نفدت حالياً. راسلنا بالإنستغرام ونبلغك أول ما توصل.', 200),
     ],
   },
   {
@@ -80,8 +80,6 @@ export const GROUPS = [
     fields: [
       text('shop_name', 'اسم المحل', 'ساعات عزام الشمري', 60),
       text('address', 'العنوان', 'واسط، الهورة، المجمع الذهبي', 120, { required: false }),
-      text('contact_button', 'زر التواصل فوق', 'راسلنا', 20),
-      { key: 'whatsapp', label: 'رقم الواتساب', type: 'phone', value: '', hint: 'إذا فارغ، أزرار التواصل تروح للإنستغرام.' },
       { key: 'instagram', label: 'يوزر الإنستغرام', type: 'instagram', value: 'azam_sa3at' },
       long('footer_text', 'الكلام بآخر الصفحة', 'نستخدم معلوماتك لتوصيل الطلب. ونستخدم أدوات ميتا لقياس إعلاناتنا، ورقمك واسمك يتشفرون قبل ما ينرسلون إلها.', 500),
     ],

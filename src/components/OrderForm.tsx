@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Button } from '@/components/ui/button'
 import { control, Field, Input } from '@/components/ui/field'
 import { OrderError, submitOrder, validPhone, type OrderFields, type OrderResult } from '@/lib/order'
-import { fullName, instagramLink, price, productImage, whatsappLink, type Product } from '@/lib/store'
+import { fullName, price, productImage, type Product } from '@/lib/store'
 import { trackBrowse } from '@/lib/tracking'
 import { cn } from '@/lib/utils'
 import type { Content } from '@shared/content'
@@ -134,7 +134,6 @@ function Success({ order, product, phone, content }: SuccessProps) {
     ref.current?.focus({ preventScroll: true })
     ref.current?.scrollIntoView({ block: 'center' })
   }, [])
-  const wa = whatsappLink(content, `مرحبا، طلبي رقم ${order.number} (${fullName(product)})`)
   return (
     <div className="mt-10 max-w-2xl border-s border-brass ps-6">
       <h3 ref={ref} tabIndex={-1} className="text-3xl leading-normal outline-none">وصلنا طلبك رقم {order.number}</h3>
@@ -142,10 +141,6 @@ function Success({ order, product, phone, content }: SuccessProps) {
         {fullName(product)}، والمجموع {price(order.total)}. رقمك: <bdi dir="ltr">{phone}</bdi>
       </p>
       <p className="mt-2 text-lg leading-9 whitespace-pre-line">{content.success_text}</p>
-      <div className="mt-7 flex flex-wrap gap-3">
-        {wa && <Button asChild><a href={wa}>أكد بالواتساب</a></Button>}
-        <Button asChild variant="outline"><a href={instagramLink(content)}>راسلنا بالإنستغرام</a></Button>
-      </div>
     </div>
   )
 }

@@ -76,8 +76,6 @@ function field(f: Field, value: unknown): unknown {
       return int(value, f.key, 0, f.max)
     case 'pairs':
       return pairs(value, f.key, f.max)
-    case 'phone':
-      return value === '' ? '' : phone(value)
     case 'instagram': {
       const user = text(value, f.key, 1, 200).replace(/^.*instagram\.com\//, '').replace(/^@/, '').replace(/[/?].*$/, '')
       if (!/^[\w.]{1,30}$/.test(user)) throw new Invalid(f.key)

@@ -1,15 +1,16 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { STATUSES } from '../shared/statuses'
 import { allow, saveSetting, type Account, type Env, type OrderRow, type ProductRow, type Settings } from './db'
 import { content, int, Invalid, network, phone, province, text, type Body } from './input'
 import { sendDue } from './meta'
+import { isSheetUrl, PENDING, postToSheet, sheetKey, syncSheet } from './sheet'
 
 const COOKIE = 'watch_admin'
 const cookieOptions = { path: '/', prefix: 'host', secure: true, httpOnly: true, sameSite: 'Strict' } as const
 const SESSION_DAYS = 30
 const MAX_IMAGE = 900_000 // حد D1 للصف الواحد 2MB
 const PAGE = 30
-const STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled']
 
 // ---------- الدخول ----------
 const bytes = (value: string) => new TextEncoder().encode(value)
@@ -90,10 +91,16 @@ admin.post('/logout', (c) => {
 })
 
 // ---------- الإعدادات ----------
-admin.get('/settings', (c) => {
-  const { content, meta, account } = c.get('settings')
+admin.get('/settings', async (c) => {
+  const { content, meta, account, secret, sheet_url } = c.get('settings')
   const { token, ...visible } = meta // التوكن ما يرجع للمتصفح أبداً
-  return c.json({ content, meta: { ...visible, has_token: !!token }, username: account?.username ?? '' })
+  const pending = await c.env.DB.prepare(`SELECT count(*) AS n FROM watch_orders WHERE ${PENDING}`).first<number>('n')
+  return c.json({
+    content,
+    meta: { ...visible, has_token: !!token },
+    sheet: { url: sheet_url, key: await sheetKey(secret), pending },
+    username: account?.username ?? '',
+  })
 })
 
 admin.post('/account', async (c) => {
@@ -121,6 +128,24 @@ admin.post('/meta', async (c) => {
     test_code: text(body.test_code ?? '', 'test_code', 0, 40),
     iqd_per_usd: int(body.iqd_per_usd, 'iqd_per_usd', 100, 100_000),
   }).run()
+  return c.json({ ok: true })
+})
+
+admin.post('/sheet', async (c) => {
+  const db = c.env.DB
+  const { secret, sheet_url } = c.get('settings')
+  const url = text((await c.req.json<Body>()).url ?? '', 'sheet_url', 0, 300)
+  if (url) {
+    if (!isSheetUrl(url)) throw new Invalid('sheet_url')
+    // نجرب قبل ما نحفظ، وهاي المحاولة هي اللي ترتب الشيت أول مرة
+    const result = await postToSheet(url, secret, [])
+    if (result !== 'ok') return c.json({ code: result }, 502)
+  }
+  const statements = [saveSetting(db, 'sheet', { url })]
+  // رابط جديد ممكن يكون شيت جديد، فنرسل كل الطلبات من البداية
+  if (url !== sheet_url) statements.push(db.prepare(`UPDATE watch_orders SET sheet_rev = 0`))
+  await db.batch(statements)
+  c.executionCtx.waitUntil(syncSheet(db, url, secret))
   return c.json({ ok: true })
 })
 
@@ -247,7 +272,7 @@ async function stockGuard(db: D1Database, productId: number, run: () => Promise<
 // ---------- الطلبات ----------
 admin.get('/orders', async (c) => {
   const db = c.env.DB
-  const status = STATUSES.includes(c.req.query('status') ?? '') ? c.req.query('status')! : ''
+  const status = Object.hasOwn(STATUSES, c.req.query('status') ?? '') ? c.req.query('status')! : ''
   const q = (c.req.query('q') ?? '').trim().slice(0, 60)
   // 0770 بالبحث، و964770 بالقاعدة
   const digits = q.replace(/\D/g, '').replace(/^(00964|964|0)/, '')
@@ -277,7 +302,7 @@ admin.post('/orders/:id', async (c) => {
   const order = await db.prepare(`SELECT * FROM watch_orders WHERE id = ?`).bind(id).first<OrderRow>()
   if (!order) return c.json({ code: 'missing' }, 404)
   const status = body.status ?? order.status
-  if (typeof status !== 'string' || !STATUSES.includes(status)) throw new Invalid('status')
+  if (typeof status !== 'string' || !Object.hasOwn(STATUSES, status)) throw new Invalid('status')
   const v = { ...order, ...body } as Body
   const quantity = int(v.quantity, 'quantity', 1, 100)
   const res = await stockGuard(db, order.product_id, () =>
@@ -289,6 +314,7 @@ admin.post('/orders/:id', async (c) => {
       text(v.address, 'address', 3, 200), id,
     ).run(),
   )
-  c.executionCtx.waitUntil(sendDue(db, c.get('settings').meta))
+  const { meta, secret, sheet_url } = c.get('settings')
+  c.executionCtx.waitUntil(Promise.allSettled([sendDue(db, meta), syncSheet(db, sheet_url, secret)]))
   return res
 })

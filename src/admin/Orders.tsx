@@ -4,18 +4,21 @@ import { control, Field, Input } from '@/components/ui/field'
 import { price } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { provinces } from '@shared/provinces'
-import { api, STATUSES, type AdminOrder, type Status } from './api'
+import { STATUSES, type Status } from '@shared/statuses'
+import { api, type AdminOrder } from './api'
 
 type Props = { onError: (err: unknown) => string; onStock: () => void }
 type Page = { orders: AdminOrder[]; more: boolean; counts: Partial<Record<Status, number>> }
 
+// الجديد يطلع بـ "الكل" وعليه زر التأكيد
+const FILTERS: [Status | '', string][] = [['', 'الكل'], ['confirmed', STATUSES.confirmed], ['cancelled', STATUSES.cancelled]]
 const CAPI: Record<string, string> = { sent: 'انرسل', pending: 'ينتظر', failed: 'فشل', skipped: 'ميتا مو مفعّلة' }
 const provinceName = (id: string) => provinces.find((p) => p.id === id)?.name ?? id
 const local = (phone: string) => phone.replace(/^964/, '0')
 const when = new Intl.DateTimeFormat('ar-IQ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Baghdad' })
 
 export function Orders({ onError, onStock }: Props) {
-  const [status, setStatus] = useState<Status | ''>('new')
+  const [status, setStatus] = useState<Status | ''>('')
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState<Page | null>(null)
@@ -62,7 +65,7 @@ export function Orders({ onError, onStock }: Props) {
       </div>
 
       <div role="group" aria-label="حالة الطلب" className="mt-5 flex flex-wrap gap-2">
-        {([...Object.entries(STATUSES), ['', 'الكل']] as [Status | '', string][]).map(([id, label]) => (
+        {FILTERS.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -89,20 +92,11 @@ export function Orders({ onError, onStock }: Props) {
   )
 }
 
-// الخطوة الجاية الطبيعية لكل حالة
-const NEXT: Partial<Record<Status, [Status, string]>> = {
-  new: ['confirmed', 'أكد الطلب'],
-  confirmed: ['shipped', 'طلع للتوصيل'],
-  shipped: ['delivered', 'وصل للزبون'],
-}
-
 function OrderCard({ order: o, onError, onChanged }: { order: AdminOrder; onError: (err: unknown) => string; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const next = NEXT[o.status]
-  const canCancel = o.status !== 'cancelled' && o.status !== 'delivered'
 
   async function save(change: object) {
     setBusy(true)
@@ -172,9 +166,9 @@ function OrderCard({ order: o, onError, onChanged }: { order: AdminOrder; onErro
             <dd>الشراء: {CAPI[o.purchase_capi]}{o.confirmed_capi && `، التأكيد: ${CAPI[o.confirmed_capi]}`}</dd>
           </dl>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            {next && <Button size="sm" disabled={busy} onClick={() => save({ status: next[0] })}>{next[1]}</Button>}
+            {o.status === 'new' && <Button size="sm" disabled={busy} onClick={() => save({ status: 'confirmed' })}>أكد الطلب</Button>}
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>تعديل</Button>
-            {canCancel && (
+            {o.status !== 'cancelled' && (
               <button type="button" disabled={busy} onClick={() => (askCancel ? save({ status: 'cancelled' }) : setAskCancel(true))} className="h-11 px-2 text-sm font-semibold text-destructive underline underline-offset-4">
                 {askCancel ? 'متأكد؟ ألغِ ورجّع الكمية' : 'ألغِ الطلب'}
               </button>

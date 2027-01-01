@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
 import { api, toNumber, type AdminSettings } from './api'
+import { SheetSetup } from './SheetSetup'
 
 type Props = { settings: AdminSettings; reload: () => Promise<void>; onError: (err: unknown) => string }
 
@@ -9,6 +10,7 @@ export function SettingsPage({ settings, reload, onError }: Props) {
   const { meta } = settings
   return (
     <div className="max-w-xl space-y-14">
+      <SheetSetup sheet={settings.sheet} reload={reload} onError={onError} />
       <Section
         title="ربط ميتا"
         done="انحفظ الربط."

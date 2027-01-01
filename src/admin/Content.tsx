@@ -14,7 +14,6 @@ export function ContentEditor({ content, reload, onError }: Props) {
   const [values, setValues] = useState<Values>(() => ({
     ...content,
     delivery_fee: String(content.delivery_fee),
-    whatsapp: content.whatsapp.replace(/^964/, '0'),
   }))
   const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -83,8 +82,6 @@ export function ContentEditor({ content, reload, onError }: Props) {
         return <textarea {...common} required={f.required} maxLength={f.max} rows={3} className={cn(control, 'block py-3')} />
       case 'number':
         return <Input {...common} inputMode="numeric" />
-      case 'phone':
-        return <Input {...common} type="tel" dir="ltr" className="text-right" placeholder="07XX XXX XXXX" />
       case 'instagram':
         return <Input {...common} dir="ltr" className="text-right" required autoCapitalize="none" />
       case 'color': {

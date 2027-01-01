@@ -19,9 +19,9 @@ run_worker_first = ["/", "/api/*", "/media/*"]
 binding = "DB"
 database_name = "azam-watches"
 
-# يعيد إرسال أحداث ميتا اللي فشلت
+# يعيد إرسال اللي فشل من أحداث ميتا وطلبات الشيت
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 [observability]
 enabled = true

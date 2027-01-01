@@ -56,7 +56,7 @@ export function SheetSetup({ sheet, reload, onError }: Props) {
       <h2 className="text-2xl">Google Sheets</h2>
       {sheet.url ? (
         <p className="leading-8">
-          مربوط. {sheet.pending ? `${sheet.pending} طلب ينتظر الإرسال، وينعاد كل 5 دقايق.` : 'كل الطلبات واصلة للشيت.'}
+          مربوط. {sheet.pending ? `${sheet.pending} طلب ينتظر الإرسال، وينعاد كل دقيقة.` : 'كل الطلبات واصلة للشيت.'}
         </p>
       ) : (
         <p className="leading-8">كل طلب جديد أو تعديل يروح للشيت وحده، بثلاث صفحات: الكل، مؤكد، ملغي.</p>

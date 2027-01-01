@@ -62,10 +62,18 @@ export const PENDING = `sheet_rev <> rev`
  */
 export async function syncSheet(db: D1Database, url: string, secret: string): Promise<void> {
   if (!url) return
+  let retried = false
   for (let i = 0; i < 5; i++) {
     const { results } = await db.prepare(`SELECT * FROM watch_orders WHERE ${PENDING} ORDER BY id LIMIT ${BATCH}`)
       .all<OrderRow & { rev: number }>()
-    if (!results.length || (await postToSheet(url, secret, results)) !== 'ok') return
+    if (!results.length) return
+    if ((await postToSheet(url, secret, results)) !== 'ok') {
+      // أغلب أعطال كوكل لحظية، فنجرب مرة ثانية فوراً وبعدها يكملها الـ cron
+      if (retried) return
+      retried = true
+      await new Promise((done) => setTimeout(done, 2000))
+      continue
+    }
     await db.batch(results.map((o) => db.prepare(`UPDATE watch_orders SET sheet_rev = ? WHERE id = ?`).bind(o.rev, o.id)))
     if (results.length < BATCH) return
   }

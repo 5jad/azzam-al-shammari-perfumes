@@ -187,10 +187,10 @@ test('ميتا عطلت: الطلب محفوظ، والـ cron يعيد الإر
   await until(async () => (await db.prepare('SELECT tries FROM watch_outbox').first('tries')) === 1 && calls.length === 1)
   metaStatus = 200
   const worker = await mf.getWorker()
-  await worker.scheduled({ cron: '*/5 * * * *' })
+  await worker.scheduled({ cron: '* * * * *' })
   assert.equal(calls.length, 1, 'بعده ما حان وقته')
   await db.prepare('UPDATE watch_outbox SET next_at = 0').run()
-  await worker.scheduled({ cron: '*/5 * * * *' })
+  await worker.scheduled({ cron: '* * * * *' })
   assert.equal((await orders())[0].purchase_capi, 'sent')
   assert.equal(calls[0].body.data[0].event_id, calls[1].body.data[0].event_id)
   metaStatus = 400
@@ -408,7 +408,7 @@ test('الشيت: العطل ما يضيع الطلب، والـ cron يعيده
   await until(() => sheetCalls().length === 1)
   assert.equal(await pending(), 1)
   sheetReply = () => new Response('{"ok":true}')
-  await (await mf.getWorker()).scheduled({ cron: '*/5 * * * *' })
+  await (await mf.getWorker()).scheduled({ cron: '* * * * *' })
   await until(async () => (await pending()) === 0)
 })
 
@@ -434,4 +434,17 @@ test('الشيت: رابط غلط أو نشر ناقص ما ينحفظ', async (
     assert.deepEqual(await (await connect()).json(), { code })
   }
   assert.equal((await (await admin('settings')).json()).sheet.url, '')
+})
+
+test('الشيت: العطل اللحظي ينعاد وحده بدون cron', async () => {
+  await connect()
+  sheetReply = () => {
+    sheetReply = () => new Response('{"ok":true}')
+    return new Response('<html>', { status: 500 })
+  }
+  await buy()
+  await until(() => sheetCalls().length === 1)
+  await new Promise((r) => setTimeout(r, 2100))
+  await until(async () => (await pending()) === 0)
+  assert.equal(sheetCalls().length, 2)
 })

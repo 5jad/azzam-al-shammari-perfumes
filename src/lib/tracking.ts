@@ -62,7 +62,7 @@ export function pixel(name: string, data: object, eventID: string) {
 const sent = new Set<string>()
 
 /** حدث تصفح: مرة وحدة لكل منتج، من البكسل والسيرفر بنفس event_id. */
-export function trackBrowse(name: 'ViewContent' | 'InitiateCheckout', product: Product) {
+export function trackBrowse(name: 'ViewContent' | 'AddToCart' | 'InitiateCheckout', product: Product) {
   const key = `${name}:${product.id}`
   if (sent.has(key)) return
   sent.add(key)

@@ -19,6 +19,11 @@ function goTo(id: 'choose' | 'order') {
   section?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
 }
 
+function startOrder(product: Product) {
+  trackBrowse('AddToCart', product)
+  goTo('order')
+}
+
 export default function App() {
   const [products, setProducts] = useState<Product[] | null>(initialStore?.products ?? null)
   const [content, setContent] = useState(initialContent)
@@ -163,7 +168,7 @@ export default function App() {
           <span className="block truncate text-sm text-muted-foreground">{product && fullName(product)}</span>
           <strong className="font-semibold">{product && price(product.price)}</strong>
         </span>
-        <Button className="shrink-0" onClick={() => goTo('order')}>{content.order_button}</Button>
+        <Button className="shrink-0" onClick={() => startOrder(product!)}>{content.order_button}</Button>
       </aside>
     </>
   )
@@ -240,7 +245,7 @@ function Chooser({ products, product, content, onChoose }: ChooserProps) {
             {product.features.map((f, i) => <li key={i} className="py-3 break-words">{f}</li>)}
           </ul>
         )}
-        <Button size="lg" className="mt-8 w-full disabled:bg-secondary disabled:text-foreground disabled:opacity-100" disabled={!product.available} onClick={() => goTo('order')}>
+        <Button size="lg" className="mt-8 w-full disabled:bg-secondary disabled:text-foreground disabled:opacity-100" disabled={!product.available} onClick={() => startOrder(product)}>
           {product.available ? content.order_button : content.sold_out}
         </Button>
       </div>

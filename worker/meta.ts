@@ -83,6 +83,8 @@ export function sendBrowse(
   })
 }
 
+const COLUMNS: Record<string, string> = { Purchase: 'purchase_capi', OrderConfirmed: 'confirmed_capi', OrderCancelled: 'cancelled_capi' }
+
 type Job = OrderRow & { job: number; event: string; event_id: string; event_time: number; tries: number }
 
 /** يرسل أحداث الطلبات اللي حان وقتها. الفاشل ينعاد بعد دقيقة، دقيقتين، أربعة... */
@@ -102,6 +104,9 @@ export async function sendDue(db: D1Database, meta: MetaConfig): Promise<void> {
 
     let state = 'skipped'
     if (enabled(meta)) {
+      // الإلغاء بدون مبلغ، حتى ما ينحسب كقيمة بيع
+      const { value, currency, ...items } = orderData(meta, job)
+      const money = job.event === 'OrderCancelled' ? {} : { value, currency }
       const outcome = await send(meta, {
         event_name: job.event,
         event_time: job.event_time,
@@ -109,14 +114,13 @@ export async function sendDue(db: D1Database, meta: MetaConfig): Promise<void> {
         action_source: 'website',
         event_source_url: job.source_url,
         user_data: { ...(await customerData(job)), ...browserData(job) },
-        custom_data: { ...orderData(meta, job), order_id: String(job.id) },
+        custom_data: { ...items, ...money, order_id: String(job.id) },
       })
       if (outcome === 'retry' && job.tries + 1 < MAX_TRIES) return
       state = outcome === 'sent' ? 'sent' : 'failed'
     }
-    const column = job.event === 'Purchase' ? 'purchase_capi' : 'confirmed_capi'
     await db.batch([
-      db.prepare(`UPDATE watch_orders SET ${column} = ? WHERE id = ?`).bind(state, job.id),
+      db.prepare(`UPDATE watch_orders SET ${COLUMNS[job.event]} = ? WHERE id = ?`).bind(state, job.id),
       db.prepare(`DELETE FROM watch_outbox WHERE id = ?`).bind(job.job),
     ])
   }))

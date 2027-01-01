@@ -280,7 +280,7 @@ admin.get('/orders', async (c) => {
   const [orders, counts] = await db.batch<Record<string, unknown>>([
     db.prepare(
       `SELECT id, status, product_name, unit_price, quantity, total, name, phone, province, address,
-         purchase_capi, confirmed_capi, created_at
+         purchase_capi, confirmed_capi, cancelled_capi, created_at
        FROM watch_orders
        WHERE id < ?1 AND (?2 = '' OR status = ?2)
          AND (?3 = '' OR instr(name, ?3) > 0 OR (?4 != '' AND (instr(phone, ?4) > 0 OR id = CAST(?4 AS INTEGER))))

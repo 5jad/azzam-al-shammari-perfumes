@@ -21,6 +21,12 @@ export function OrderForm({ product, content, canChange, onChange, onStale }: Pr
   const [done, setDone] = useState<OrderResult | null>(null)
   const total = product.price * fields.quantity + content.delivery_fee
 
+  // رقم صحيح = نية شراء حقيقية، مو مجرد لمسة على النموذج
+  const ready = validPhone(fields.phone)
+  useEffect(() => {
+    if (ready) trackBrowse('InitiateCheckout', product)
+  }, [ready, product])
+
   const set = <K extends keyof typeof fields>(key: K, value: (typeof fields)[K]) => {
     setFields((f) => ({ ...f, [key]: value }))
     setErrors((e) => ({ ...e, [key]: undefined }))
@@ -31,7 +37,7 @@ export function OrderForm({ product, content, canChange, onChange, onStale }: Pr
     if (busy) return
     const found: Errors = {}
     if (fields.name.trim().length < 2) found.name = 'اكتب اسمك'
-    if (!validPhone(fields.phone)) found.phone = 'اكتب رقم عراقي من 11 رقم يبدي بـ 07'
+    if (!ready) found.phone = 'اكتب رقم عراقي من 11 رقم يبدي بـ 07'
     if (!fields.province) found.province = 'اختار المحافظة'
     if (fields.address.trim().length < 3) found.address = 'اكتب المنطقة وأقرب نقطة دالة'
     setErrors(found)
@@ -62,7 +68,7 @@ export function OrderForm({ product, content, canChange, onChange, onStale }: Pr
 
   return (
     <div className="mt-10 grid gap-16 lg:mt-14 lg:grid-cols-[1.45fr_1fr] lg:items-start">
-      <form noValidate onSubmit={submit} onFocus={() => trackBrowse('InitiateCheckout', product)}>
+      <form noValidate onSubmit={submit}>
         <Group title="الساعة">
           <div className="flex items-center gap-4">
             <img src={productImage(product)} alt="" className="h-24 w-[5.25rem] shrink-0 object-cover" />

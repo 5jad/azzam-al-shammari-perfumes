@@ -37,6 +37,7 @@ export type AdminOrder = {
   address: string
   purchase_capi: string
   confirmed_capi: string
+  cancelled_capi: string
   created_at: number
 }
 

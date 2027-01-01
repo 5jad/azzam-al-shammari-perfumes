@@ -6,6 +6,8 @@ import { int, Invalid, network, phone, province, text, tracking, uuid, type Body
 import { enabled, orderData, sendBrowse, sendDue } from './meta'
 import { sheetKey, syncSheet } from './sheet'
 
+const BROWSE = ['ViewContent', 'AddToCart', 'InitiateCheckout']
+
 const app = new Hono<{ Bindings: Env; Variables: { settings: Settings } }>()
 
 /** كل شي تحتاجه صفحة الزبون. الكمية ما تطلع هنا أبداً، بس متوفرة أو لا. */
@@ -133,12 +135,13 @@ app.post('/api/events', async (c) => {
   if (!(await allow(c.env.DB, `event:${network(c.req.raw)}`, 1000).catch(() => true))) return c.body(null, 429)
   const body = await c.req.json<Body>()
   const { source_url, ...browser } = tracking(body, c.req.raw)
-  if (body.name !== 'ViewContent' && body.name !== 'InitiateCheckout') throw new Invalid('name')
+  const name = text(body.name, 'name', 1, 30)
+  if (!BROWSE.includes(name)) throw new Invalid('name')
   const event_id = uuid(body.event_id)
   const product = await c.env.DB.prepare(`SELECT slug, price FROM watch_products WHERE slug = ?`)
     .bind(text(body.product_id, 'product_id', 1, 60))
     .first<{ slug: string; price: number }>()
-  if (product) c.executionCtx.waitUntil(sendBrowse(meta, body.name, event_id, source_url, browser, product))
+  if (product) c.executionCtx.waitUntil(sendBrowse(meta, name, event_id, source_url, browser, product))
   return c.body(null, 204)
 })
 

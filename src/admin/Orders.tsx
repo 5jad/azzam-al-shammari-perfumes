@@ -163,7 +163,7 @@ function OrderCard({ order: o, onError, onChanged }: { order: AdminOrder; onErro
             <dt className="text-muted-foreground">العنوان</dt>
             <dd className="break-words">{provinceName(o.province)}، {o.address}</dd>
             <dt className="text-muted-foreground">ميتا</dt>
-            <dd>الشراء: {CAPI[o.purchase_capi]}{o.confirmed_capi && `، التأكيد: ${CAPI[o.confirmed_capi]}`}</dd>
+            <dd>الشراء: {CAPI[o.purchase_capi]}{o.confirmed_capi && `، التأكيد: ${CAPI[o.confirmed_capi]}`}{o.cancelled_capi && `، الإلغاء: ${CAPI[o.cancelled_capi]}`}</dd>
           </dl>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {o.status === 'new' && <Button size="sm" disabled={busy} onClick={() => save({ status: 'confirmed' })}>أكد الطلب</Button>}

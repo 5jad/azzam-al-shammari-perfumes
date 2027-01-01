@@ -32,9 +32,11 @@ React + Vite + Tailwind | Cloudflare Worker (TypeScript + Hono) | D1
 |---|---|---|---|
 | PageView | فتح الصفحة | ✓ | |
 | ViewContent | شاف لون من الساعة | ✓ | ✓ |
-| InitiateCheckout | بدأ يملي الطلب | ✓ | ✓ |
+| AddToCart | ضغط زر الطلب | ✓ | ✓ |
+| InitiateCheckout | كتب رقم موبايل صحيح | ✓ | ✓ |
 | Purchase | الطلب انحفظ | ✓ | ✓ |
-| OrderConfirmed | أكدت الطلب من الأدمن | | ✓ |
+| OrderConfirmed | تأكد الطلب من الأدمن أو الشيت | | ✓ |
+| OrderCancelled | انلغى الطلب من الأدمن أو الشيت (بدون مبلغ) | | ✓ |
 
 البكسل والسيرفر يرسلون نفس `event_id` حتى ميتا تحسبه مرة وحدة. أحداث الطلبات اللي تفشل تنعاد تلقائياً لحد ساعة تقريباً.
 

@@ -45,6 +45,7 @@ export type OrderRow = {
   fbc: string
   purchase_capi: string
   confirmed_capi: string
+  cancelled_capi: string
   created_at: number
 }
 
@@ -147,8 +148,18 @@ const V3 = [
   END`,
 ]
 
+// إلغاء الطلب حدث لميتا، مرة وحدة لكل طلب
+const V4 = [
+  `ALTER TABLE watch_orders ADD COLUMN cancelled_capi TEXT NOT NULL DEFAULT ''`,
+  `CREATE TRIGGER watch_order_cancelled AFTER UPDATE OF status ON watch_orders
+    WHEN NEW.status = 'cancelled' AND OLD.status <> 'cancelled' AND NEW.cancelled_capi = '' BEGIN
+    INSERT INTO watch_outbox (order_id, name, event_id) VALUES (NEW.id, 'OrderCancelled', NEW.ref || '-cancelled');
+    UPDATE watch_orders SET cancelled_capi = 'pending' WHERE id = NEW.id;
+  END`,
+]
+
 /** لا تعدل خطوة انتشرت. أي تغيير جديد ينضاف خطوة بالآخر. */
-const MIGRATIONS = [V1, V2, V3]
+const MIGRATIONS = [V1, V2, V3, V4]
 
 async function version(db: D1Database): Promise<number> {
   try {

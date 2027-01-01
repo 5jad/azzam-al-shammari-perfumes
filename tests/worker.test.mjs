@@ -448,3 +448,30 @@ test('الشيت: العطل اللحظي ينعاد وحده بدون cron', as
   await until(async () => (await pending()) === 0)
   assert.equal(sheetCalls().length, 2)
 })
+
+test('الشيت يغيّر الحالة بالموقع، والكمية وميتا يلحقون', async () => {
+  await connect()
+  const { sheet: { key } } = await (await admin('settings')).json()
+  const change = async (changes, k = key) => {
+    const res = await call('/api/sheet', { method: 'POST', json: { key: k, changes }, headers: { Origin: '' } })
+    return res.status === 200 ? (await res.json()).results : res.status
+  }
+  await buy({ quantity: 2 })
+  await until(async () => (await pending()) === 0)
+  const sent = sheetCalls().length
+  const [{ id }] = await orders()
+  assert.equal(await change([{ id, status: 'مؤكد' }], 'x'), 403)
+  assert.equal(await change([{ id, status: 'مؤكد' }], 'x'.repeat(40)), 403)
+  assert.equal(await change([{ id, status: 'بالتوصيل' }]), 422)
+  assert.deepEqual(await change([{ id, status: 'مؤكد' }, { id: 999999, status: 'مؤكد' }]), { [id]: 'ok', 999999: 'missing' })
+  await until(() => calls.some((c) => c.body.data?.[0].event_name === 'OrderConfirmed'))
+  assert.equal(await stock(), 48)
+  assert.deepEqual(await change([{ id, status: 'ملغي' }]), { [id]: 'ok' })
+  assert.deepEqual(await change([{ id, status: 'ملغي' }]), { [id]: 'ok' }) // إعادة نفس التغيير
+  assert.equal(await stock(), 50)
+  await setStock(1)
+  assert.deepEqual(await change([{ id, status: 'مؤكد' }]), { [id]: 'not_enough' })
+  assert.equal((await orders())[0].status, 'cancelled')
+  assert.equal(await pending(), 0)
+  assert.equal(sheetCalls().length, sent, 'ما نرجع للشيت تغيير جاي منه')
+})

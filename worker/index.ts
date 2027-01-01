@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
-import { admin } from './admin'
+import { STATUSES, type Status } from '../shared/statuses'
+import { admin, stockGuard } from './admin'
 import { allow, parseSettings, readSettings, settingsQuery, setup, type Env, type OrderRow, type ProductRow, type Settings } from './db'
 import { int, Invalid, network, phone, province, text, tracking, uuid, type Body } from './input'
 import { enabled, orderData, sendBrowse, sendDue } from './meta'
-import { syncSheet } from './sheet'
+import { sheetKey, syncSheet } from './sheet'
 
 const app = new Hono<{ Bindings: Env; Variables: { settings: Settings } }>()
 
@@ -139,6 +140,37 @@ app.post('/api/events', async (c) => {
     .first<{ slug: string; price: number }>()
   if (product) c.executionCtx.waitUntil(sendBrowse(meta, body.name, event_id, source_url, browser, product))
   return c.body(null, 204)
+})
+
+/** صاحب المتجر غيّر الحالة من الشيت. الرمز هو الحماية، لأن الطلب جاي من كوكل بدون تسجيل دخول. */
+app.post('/api/sheet', async (c) => {
+  const db = c.env.DB
+  const { secret, meta } = c.get('settings')
+  const { key, changes } = await c.req.json<Body>()
+  const mine = new TextEncoder().encode(await sheetKey(secret))
+  const sent = new TextEncoder().encode(String(key))
+  if (sent.length !== mine.length || !crypto.subtle.timingSafeEqual(sent, mine)) return c.json({ code: 'key' }, 403)
+  if (!Array.isArray(changes) || changes.length > 10) throw new Invalid('changes')
+
+  const results: Record<string, string> = {}
+  for (const change of changes as Body[]) {
+    const id = int(change.id, 'id', 1, Number.MAX_SAFE_INTEGER)
+    const status = (Object.keys(STATUSES) as Status[]).find((s) => STATUSES[s] === change.status)
+    if (!status) throw new Invalid('status')
+    const order = await db.prepare(`SELECT product_id FROM watch_orders WHERE id = ?`).bind(id).first<OrderRow>()
+    if (!order) {
+      results[id] = 'missing'
+      continue
+    }
+    // الشيت عنده الحالة الجديدة، فما نرجعها إله: sheet_rev يلحق rev إذا ماكو تعديل ثاني ينتظر
+    const res = await stockGuard(db, order.product_id, () =>
+      db.prepare(`UPDATE watch_orders SET status = ?1, sheet_rev = iif(sheet_rev = rev, rev + 1, sheet_rev) WHERE id = ?2 AND status <> ?1`)
+        .bind(status, id).run(),
+    )
+    results[id] = res.ok ? 'ok' : 'not_enough'
+  }
+  c.executionCtx.waitUntil(sendDue(db, meta))
+  return c.json({ results })
 })
 
 app.get('/media/:id', async (c) => {

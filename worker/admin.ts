@@ -258,7 +258,7 @@ admin.delete('/products/:id', async (c) => {
 })
 
 /** ينفذ التغيير، وإذا المخزون ما يكفي (CHECK) يرجع المتوفر. */
-async function stockGuard(db: D1Database, productId: number, run: () => Promise<unknown>) {
+export async function stockGuard(db: D1Database, productId: number, run: () => Promise<unknown>) {
   try {
     await run()
     return Response.json({ ok: true })

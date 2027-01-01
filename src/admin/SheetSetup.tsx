@@ -11,7 +11,7 @@ const STEPS = [
   'من القائمة: Extensions ثم Apps Script. امسح الكود الموجود، والصق الكود اللي نسخته، واحفظ.',
   'Deploy ثم New deployment. النوع Web app، وبخانة Who has access اختار Anyone.',
   'اضغط Deploy ووافق على الصلاحيات. إذا طلع تحذير: Advanced ثم Go to project.',
-  'انسخ رابط الـ Web app والصقه هنا.',
+  'انسخ رابط الـ Web app والصقه هنا، واضغط اربط الشيت.',
 ]
 
 export function SheetSetup({ sheet, reload, onError }: Props) {
@@ -20,7 +20,7 @@ export function SheetSetup({ sheet, reload, onError }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
-  const code = script.replace('__KEY__', sheet.key)
+  const code = script.replace('__KEY__', sheet.key).replace('__SITE__', location.origin)
 
   async function copy() {
     try {
@@ -67,6 +67,9 @@ export function SheetSetup({ sheet, reload, onError }: Props) {
         <ol className="mt-4 list-decimal space-y-2 ps-5 leading-8">
           {STEPS.map((step) => <li key={step}>{step}</li>)}
         </ol>
+        <p className="mt-4 leading-8">
+          <strong className="font-semibold">إذا الشيت مربوط من قبل وتريد تحدّث الكود:</strong> الصق الكود الجديد واحفظ. بعدها Deploy ثم Manage deployments، اضغط القلم، واختار New version ثم Deploy. وبالأخير اختار setup من القائمة فوق واضغط Run. الرابط يبقى نفسه.
+        </p>
       </details>
       <Field id="sheet-url" label="رابط الـ Web app">
         <Input id="sheet-url" type="url" dir="ltr" required autoComplete="off" placeholder="https://script.google.com/macros/s/…/exec" value={url} onChange={(e) => setUrl(e.target.value)} />

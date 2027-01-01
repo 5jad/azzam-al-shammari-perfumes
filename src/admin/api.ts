@@ -79,6 +79,7 @@ function message(code: string, body: { field?: string; left?: number }) {
   if (code === 'wrong') return 'اليوزر أو الرمز غلط.'
   if (code === 'sheet_access') return 'كوكل ما سمح بالدخول. سوّي النشر من جديد، واختار Anyone بخانة Who has access.'
   if (code === 'sheet_key') return 'الكود اللي بالشيت قديم. انسخه من هنا مرة ثانية، وسوّي New deployment.'
+  if (code === 'sheet_permission') return 'كوكل ينتظر موافقتك. بـ Apps Script اختار setup من القائمة فوق، اضغط Run، وأشّر على كل الصلاحيات ووافق. بعدها اضغط اربط الشيت.'
   if (code === 'sheet_error') return 'الشيت ما رد. تأكد الكود ملصوق كامل ومنشور، وجرّب مرة ثانية.'
   if (code === 'too_many') return 'محاولات هواية. جرّب بعد ساعة.'
   if (code === 'login') return 'انتهت الجلسة. سجّل دخول مرة ثانية.'

@@ -9,9 +9,9 @@ type Props = { sheet: AdminSettings['sheet']; reload: () => Promise<void>; onErr
 const STEPS = [
   'من حاسبة، افتح Google Sheet جديد بحساب صاحب المتجر.',
   'من القائمة: Extensions ثم Apps Script. امسح الكود الموجود، والصق الكود اللي نسخته، واحفظ.',
+  'اختار setup من القائمة فوق واضغط Run. أشّر على كل الصلاحيات ووافق. إذا طلع تحذير: Advanced ثم Go to project.',
   'Deploy ثم New deployment. النوع Web app، وبخانة Who has access اختار Anyone.',
-  'اضغط Deploy ووافق على الصلاحيات. إذا طلع تحذير: Advanced ثم Go to project.',
-  'انسخ رابط الـ Web app والصقه هنا، واضغط اربط الشيت.',
+  'اضغط Deploy، وانسخ رابط الـ Web app، والصقه هنا واضغط اربط الشيت.',
 ]
 
 export function SheetSetup({ sheet, reload, onError }: Props) {

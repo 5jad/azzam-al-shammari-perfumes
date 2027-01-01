@@ -14,7 +14,7 @@ export async function sheetKey(secret: string) {
 /** روابط Apps Script بس، حتى الـ Worker ما يرسل معلومات الزبائن لمكان ثاني. */
 export const isSheetUrl = (url: string) => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(url)
 
-export type SheetResult = 'ok' | 'sheet_access' | 'sheet_key' | 'sheet_error'
+export type SheetResult = 'ok' | 'sheet_access' | 'sheet_key' | 'sheet_permission' | 'sheet_error'
 
 export async function postToSheet(url: string, secret: string, orders: OrderRow[]): Promise<SheetResult> {
   try {
@@ -47,6 +47,8 @@ export async function postToSheet(url: string, secret: string, orders: OrderRow[
     const { ok, error } = JSON.parse(body) as { ok?: boolean; error?: string }
     if (ok === true) return 'ok'
     console.error('sheet', error)
+    // رسالة كوكل تجي بلغة الحساب، بس رابط الصلاحية ثابت
+    if (error?.includes('googleapis.com/auth/')) return 'sheet_permission'
     return error === 'key' ? 'sheet_key' : 'sheet_error'
   } catch (err) {
     console.error('sheet', err)

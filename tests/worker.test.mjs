@@ -429,7 +429,7 @@ test('الشيت: رابط غلط أو نشر ناقص ما ينحفظ', async (
   for (const url of ['https://evil.test/macros/s/x/exec', 'https://script.google.com.evil.test/macros/s/x/exec', `${SHEET}?x=1`, 'http://script.google.com/macros/s/x/exec']) {
     assert.equal((await connect(url)).status, 422, url)
   }
-  for (const [body, code] of [['<html>login', 'sheet_access'], ['{"ok":false,"error":"key"}', 'sheet_key'], ['{"ok":false,"error":"x"}', 'sheet_error']]) {
+  for (const [body, code] of [['<html>login', 'sheet_access'], ['{"ok":false,"error":"key"}', 'sheet_key'], ['{"ok":false,"error":"Нямате https://www.googleapis.com/auth/script.scriptapp"}', 'sheet_permission'], ['{"ok":false,"error":"x"}', 'sheet_error']]) {
     sheetReply = () => new Response(body)
     assert.deepEqual(await (await connect()).json(), { code })
   }

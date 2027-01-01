@@ -125,7 +125,7 @@ app.post('/api/orders', async (c) => {
     return c.json({ code: p.stock < quantity ? 'not_enough' : 'price_changed' }, 409)
   }
   c.executionCtx.waitUntil(Promise.allSettled([sendDue(db, meta), syncSheet(db, sheet_url, secret)]))
-  return c.json({ number: saved.id, total: saved.total, event_id: saved.ref, pixel: orderData(meta, saved) })
+  return c.json({ number: saved.id, total: saved.total, event_id: saved.ref, pixel: orderData(saved) })
 })
 
 app.post('/api/events', async (c) => {

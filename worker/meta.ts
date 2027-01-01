@@ -13,7 +13,9 @@ async function sha256(value: string) {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-const toUsd = (meta: MetaConfig, iqd: number) => Math.round((iqd / meta.iqd_per_usd) * 100) / 100
+// ميتا ما تدعم الدينار بحسابات الإعلانات، فنرسل القيمة بالدولار. السعر الرسمي
+const IQD_PER_USD = 1310
+const toUsd = (iqd: number) => Math.round((iqd / IQD_PER_USD) * 100) / 100
 
 /** هاي الحقول ممنوع تتشفر حسب توثيق ميتا. */
 function browserData(b: Browser) {
@@ -34,17 +36,17 @@ async function customerData(order: OrderRow) {
   }
 }
 
-export function productData(meta: MetaConfig, slug: string, unitPrice: number, quantity = 1, total = unitPrice * quantity) {
+export function productData(slug: string, unitPrice: number, quantity = 1, total = unitPrice * quantity) {
   return {
     currency: 'USD',
-    value: toUsd(meta, total),
+    value: toUsd(total),
     content_type: 'product',
     content_ids: [slug],
-    contents: [{ id: slug, quantity, item_price: toUsd(meta, unitPrice) }],
+    contents: [{ id: slug, quantity, item_price: toUsd(unitPrice) }],
   }
 }
 
-export const orderData = (meta: MetaConfig, o: OrderRow) => productData(meta, o.product_slug, o.unit_price, o.quantity, o.total)
+export const orderData = (o: OrderRow) => productData(o.product_slug, o.unit_price, o.quantity, o.total)
 
 async function send(meta: MetaConfig, event: object): Promise<Outcome> {
   let res: Response
@@ -79,7 +81,7 @@ export function sendBrowse(
     action_source: 'website',
     event_source_url: source_url,
     user_data: browserData(browser),
-    custom_data: productData(meta, product.slug, product.price),
+    custom_data: productData(product.slug, product.price),
   })
 }
 
@@ -105,7 +107,7 @@ export async function sendDue(db: D1Database, meta: MetaConfig): Promise<void> {
     let state = 'skipped'
     if (enabled(meta)) {
       // الإلغاء بدون مبلغ، حتى ما ينحسب كقيمة بيع
-      const { value, currency, ...items } = orderData(meta, job)
+      const { value, currency, ...items } = orderData(job)
       const money = job.event === 'OrderCancelled' ? {} : { value, currency }
       const outcome = await send(meta, {
         event_name: job.event,

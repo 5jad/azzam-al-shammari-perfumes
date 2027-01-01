@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
-import { api, toNumber, type AdminSettings } from './api'
+import { api, type AdminSettings } from './api'
 import { SheetSetup } from './SheetSetup'
 
 type Props = { settings: AdminSettings; reload: () => Promise<void>; onError: (err: unknown) => string }
@@ -16,7 +16,7 @@ export function SettingsPage({ settings, reload, onError }: Props) {
         done="انحفظ الربط."
         onError={onError}
         save={async (data) => {
-          await api('meta', 'POST', { ...data, iqd_per_usd: toNumber(String(data.iqd_per_usd)) })
+          await api('meta', 'POST', data)
           await reload()
         }}
       >
@@ -25,7 +25,6 @@ export function SettingsPage({ settings, reload, onError }: Props) {
           <Input id="token" name="token" type="password" autoComplete="off" dir="ltr" placeholder={meta.has_token ? '••••••••' : ''} />
         </Field>
         <Field id="test_code" label="كود Test Events" hint="للفحص فقط. فرّغه قبل ما تطلق الإعلان."><Input id="test_code" name="test_code" dir="ltr" className="text-right" defaultValue={meta.test_code} /></Field>
-        <Field id="iqd_per_usd" label="سعر صرف الدولار" hint="كم دينار بالدولار الواحد. ميتا تستلم قيمة الطلب بالدولار."><Input id="iqd_per_usd" name="iqd_per_usd" inputMode="numeric" required defaultValue={meta.iqd_per_usd} /></Field>
       </Section>
 
       <Section

@@ -366,15 +366,15 @@ test('أجرة التوصيل من الأدمن تدخل بالمجموع', asyn
 
 test('ربط ميتا من الأدمن، والتوكن ما يرجع أبداً', async () => {
   const post = (json) => admin('meta', { method: 'POST', json })
-  assert.equal((await post({ pixel_id: 'abc', iqd_per_usd: 1400 })).status, 422)
-  assert.equal((await post({ pixel_id: '999', token: 'NEWTOKEN', test_code: 'TEST1', iqd_per_usd: 1400 })).status, 200)
-  assert.equal((await post({ pixel_id: '999', token: '', test_code: 'TEST2', iqd_per_usd: 1400 })).status, 200)
+  assert.equal((await post({ pixel_id: 'abc' })).status, 422)
+  assert.equal((await post({ pixel_id: '999', token: 'NEWTOKEN', test_code: 'TEST1' })).status, 200)
+  assert.equal((await post({ pixel_id: '999', token: '', test_code: 'TEST2' })).status, 200)
   const body = await (await admin('settings')).text()
   assert.ok(!body.includes('NEWTOKEN') && body.includes('"has_token":true'))
   await buy()
   await until(() => calls.length === 1)
   assert.match(calls[0].url, /\/999\/events$/)
-  assert.deepEqual([calls[0].body.access_token, calls[0].body.test_event_code, calls[0].body.data[0].custom_data.value], ['NEWTOKEN', 'TEST2', 25])
+  assert.deepEqual([calls[0].body.access_token, calls[0].body.test_event_code, calls[0].body.data[0].custom_data.value], ['NEWTOKEN', 'TEST2', 26.72])
 })
 
 const SHEET = 'https://script.google.com/macros/s/AKfy-c_1/exec'

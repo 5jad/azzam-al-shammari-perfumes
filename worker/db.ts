@@ -198,7 +198,7 @@ export function setup(db: D1Database): Promise<void> {
 
 type Setting = { key: string; value: string }
 export type Account = { username: string; hash: string }
-export type MetaConfig = { pixel_id: string; token: string; test_code: string; iqd_per_usd: number }
+export type MetaConfig = { pixel_id: string; token: string; test_code: string }
 export type Settings = { secret: string; account: Account | null; content: Content; meta: MetaConfig; sheet_url: string }
 
 export const settingsQuery = (db: D1Database) => db.prepare(`SELECT key, value FROM watch_settings`)
@@ -216,7 +216,6 @@ export function parseSettings(env: Env, rows: Setting[]): Settings {
       pixel_id: meta?.pixel_id || env.META_PIXEL_ID?.trim() || '',
       token: meta?.token || env.META_ACCESS_TOKEN?.trim() || '',
       test_code: meta?.test_code || env.META_TEST_EVENT_CODE?.trim() || '',
-      iqd_per_usd: meta?.iqd_per_usd || 1310,
     },
     sheet_url: json('sheet')?.url ?? '',
   }

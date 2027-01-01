@@ -3,7 +3,7 @@ import type { Status } from '@shared/statuses'
 
 export type AdminSettings = {
   content: Content
-  meta: { pixel_id: string; test_code: string; iqd_per_usd: number; has_token: boolean }
+  meta: { pixel_id: string; test_code: string; has_token: boolean }
   sheet: { url: string; key: string; pending: number }
   username: string
 }
@@ -53,7 +53,6 @@ const FIELDS: Record<string, string> = {
   pixel_id: 'رقم البكسل أرقام بس.',
   token: 'التوكن طويل زيادة. تأكد نسخته صحيح.',
   sheet_url: 'الرابط مو صحيح. لازم يبدي بـ script.google.com وينتهي بـ /exec.',
-  iqd_per_usd: 'اكتب سعر الصرف رقم، مثل 1310.',
   username: 'اليوزر من 3 إلى 40: حروف إنكليزية وأرقام و _ بس.',
   password: 'الرمز الجديد لازم 8 أحرف أو أكثر.',
   phone: 'رقم الموبايل غير صحيح.',

@@ -126,7 +126,6 @@ admin.post('/meta', async (c) => {
     pixel_id,
     token: text(body.token ?? '', 'token', 0, 1000) || c.get('settings').meta.token, // فارغ = يبقى القديم
     test_code: text(body.test_code ?? '', 'test_code', 0, 40),
-    iqd_per_usd: int(body.iqd_per_usd, 'iqd_per_usd', 100, 100_000),
   }).run()
   return c.json({ ok: true })
 })
